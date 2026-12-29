@@ -74,7 +74,7 @@ export async function handle(job: Job, options: WorkerOptions): Promise<void> {
     const dir = await files.directory(`${id}/runs/${runId}`);
     const target = fixedVersion && fixedUrl ? openAt(plan, fixedUrl) : { plan, baseUrl: origin };
     const started = Date.now();
-    const result = await session.run({ ...target, dir });
+    const result = await session.run({ ...target, dir, quick: stage === 'shorten' });
     const judgement = judge(plan, result);
     // Dozens of attempts to drop a step would fill the disk with traces nobody opens.
     const hasFiles = stage !== 'shorten';
@@ -92,6 +92,13 @@ export async function handle(job: Job, options: WorkerOptions): Promise<void> {
     return judgement;
   };
 
+  const watch = async (plan: Plan) => {
+    const dir = await files.directory(`${id}/runs/${randomUUID()}`);
+    const result = await session.run({ plan, baseUrl: origin, dir, watch: true, quick: true });
+    await rm(dir, { recursive: true, force: true });
+    return result.seen;
+  };
+
   try {
     if (job.task === 'verify') await verify(recording, run, options);
     else {
@@ -101,6 +108,7 @@ export async function handle(job: Job, options: WorkerOptions): Promise<void> {
       const result = await processRecording({
         journal: recording.journal,
         run,
+        watch,
         ...(fixedUrl ? { runFixed: (plan, stage) => run(plan, stage, true) } : {}),
         ...(advisor ? { advisor } : {}),
         parallel,
@@ -145,7 +153,9 @@ export async function startQueue(options: WorkerOptions): Promise<Queue> {
   boss.on('error', (error) => console.error('Queue:', error.message));
   await boss.start();
   await boss.createQueue(QUEUE, {
-    policy: 'exclusive',
+    // One waiting and one active job per recording. With `exclusive` a check asked for while the
+    // previous job is still closing its containers would be dropped without a word.
+    policy: 'stately',
     // For Docker or the site being away. A failing test is a result, not a reason to retry.
     retryLimit: RETRIES,
     retryDelay: 5,

@@ -5,7 +5,12 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { judge, planSchema, type Plan } from '@rtt/core';
-import { buildRunnerImage, openDockerSession, type DockerSession } from '../src/index.ts';
+import {
+  buildRunnerImage,
+  openDockerSession,
+  removeOrphans,
+  type DockerSession,
+} from '../src/index.ts';
 
 test.skip(!process.env.RTT_DOCKER, 'Set RTT_DOCKER=1 to run tests that need Docker');
 
@@ -90,9 +95,31 @@ test('a page cannot reach other addresses', async () => {
 });
 
 test('a redirect does not lead out', async () => {
-  const { result } = await run(plan('/redirect', 'body', 'secret', '-'));
-  expect(result.assertion?.passed).toBe(false);
+  const { judgement } = await run(plan('/redirect', 'body', 'secret', '-'));
+  expect(judgement).toMatchObject({ verdict: 'infrastructure-error' });
+  expect(judgement.detail).toContain('not in the list of allowed addresses');
   expect(visits).toBe(0);
+});
+
+test('a site that is down is not a broken test', async () => {
+  const closed = createServer();
+  const address = await listen(closed);
+  closed.close();
+  const own = await openDockerSession([address]);
+  const tested = plan('/', 'body', 'a', 'b');
+  await mkdir(JOBS, { recursive: true });
+  const dir = await mkdtemp(join(JOBS, 'docker-'));
+  const judgement = judge(tested, await own.run({ plan: tested, baseUrl: address, dir }));
+  await own.close();
+  await rm(dir, { recursive: true });
+  expect(judgement).toMatchObject({ verdict: 'infrastructure-error' });
+  expect(judgement.detail).toContain('does not answer');
+});
+
+test('cleaning up leaves the runs of living processes alone', async () => {
+  await removeOrphans();
+  const { result } = await run(plan('/', '#fetch', 'blocked', '-'));
+  expect(result).toMatchObject({ assertion: { passed: true } });
 });
 
 test('the wrong value comes back from the container', async () => {

@@ -7,6 +7,7 @@ import type { Executor } from './types.ts';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SECCOMP = fileURLToPath(new URL('../runtime/seccomp.json', import.meta.url));
 const LABEL = 'rtt.session';
+const OWNER = 'rtt.owner';
 const LOCAL = new Set(['localhost', '127.0.0.1', '::1']);
 
 export const RUNNER_IMAGE = 'rtt-runner:1.66.1';
@@ -61,6 +62,7 @@ export async function openDockerSession(allowedOrigins: readonly string[]): Prom
   const id = `rtt-${randomBytes(6).toString('hex')}`;
   const proxy = `${id}-proxy`;
   const label = `--label=${LABEL}=${id}`;
+  const owner = `--label=${OWNER}=${process.pid}`;
   const routes = JSON.stringify(routesFor(allowedOrigins));
 
   const close = async () => {
@@ -72,7 +74,7 @@ export async function openDockerSession(allowedOrigins: readonly string[]): Prom
   try {
     // Without `isolated` the machine itself stays reachable at the network's gateway address.
     const isolated = '--opt=com.docker.network.bridge.gateway_mode_ipv4=isolated';
-    await docker('network', 'create', '--internal', isolated, label, id);
+    await docker('network', 'create', '--internal', isolated, label, owner, id);
     await docker(
       ...['run', '-d', `--name=${proxy}`, label, ...LIMITS],
       ...['--user=1000:1000', '--memory=128m', '--pids-limit=64'],
@@ -103,6 +105,7 @@ export async function openDockerSession(allowedOrigins: readonly string[]): Prom
         `--mount=type=bind,src=${output},dst=/work/out`,
         ...['--env=RTT_IN=/work/in', '--env=RTT_OUT=/work/out', '--env=RTT_SANDBOX=1'],
         ...[`--env=RTT_BASE_URL=${job.baseUrl}`, '--env=RTT_PROXY=http://proxy:3128'],
+        ...(job.quick ? ['--env=RTT_QUICK=1'] : []),
         RUNNER_IMAGE,
       ];
       const run = await exec('docker', args, { timeoutMs: job.timeoutMs ?? 120_000 });
@@ -118,10 +121,24 @@ export async function openDockerSession(allowedOrigins: readonly string[]): Prom
   };
 }
 
-/** Containers left by a process that crashed. Call it when no runs are in progress. */
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+/** Networks and containers left by processes that crashed. Those of running ones stay. */
 export async function removeOrphans(): Promise<void> {
-  const containers = await docker('ps', '-aq', `--filter=label=${LABEL}`);
-  if (containers) await docker('rm', '-f', ...containers.split('\n'));
-  const networks = await docker('network', 'ls', '-q', `--filter=label=${LABEL}`);
-  if (networks) await docker('network', 'rm', ...networks.split('\n'));
+  const format = `{{.Name}} {{.Label "${OWNER}"}}`;
+  const list = await docker('network', 'ls', `--filter=label=${LABEL}`, `--format=${format}`);
+  for (const line of list.split('\n').filter(Boolean)) {
+    const [id, owner] = line.split(' ');
+    if (isAlive(Number(owner))) continue;
+    const containers = await docker('ps', '-aq', `--filter=label=${LABEL}=${id}`);
+    if (containers) await docker('rm', '-f', ...containers.split('\n'));
+    await docker('network', 'rm', id!);
+  }
 }

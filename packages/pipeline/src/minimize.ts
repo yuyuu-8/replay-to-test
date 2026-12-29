@@ -5,6 +5,8 @@ export interface Oracle {
   check: (plan: Plan) => Promise<Judgement>;
   /** Runs it on a version without the bug, when there is one. */
   control?: (plan: Plan) => Promise<Judgement>;
+  /** After which steps the wrong value was already on the page. */
+  watch?: (plan: Plan) => Promise<boolean[] | undefined>;
 }
 
 export interface MinimizeOptions {
@@ -18,7 +20,7 @@ export interface MinimizeOptions {
 export type MinimizeOutcome =
   | 'shortened'
   | 'already-minimal'
-  /** The page looks just as wrong without the actions, so runs cannot tell which ones matter. */
+  /** The wrong value was there before the actions, so runs cannot tell which of them matter. */
   | 'cannot-tell';
 
 export interface Minimized {
@@ -29,16 +31,18 @@ export interface Minimized {
 
 /**
  * "The amount did not change after saving" looks the same when nothing was saved at all. For
- * such bugs "the value is still wrong" says nothing about a step, and shortening would throw
- * the bug away. One run without any input tells the two kinds of bugs apart.
+ * such a bug "the value is still wrong" says nothing about the save, and shortening would throw
+ * the bug away.
+ *
+ * So the first question is when the wrong value appeared. Steps up to that moment can be tested
+ * by removing them: without a step that matters the value will not appear. Any later step may be
+ * the one that had to change the value, and only a fixed version could tell.
  */
-function withoutInput(plan: Plan): Plan | null {
-  const inputs = plan.steps
-    .slice(1)
-    .filter((step) => ['fill', 'check', 'select'].includes(step.kind))
-    .map((step) => step.id);
-  if (inputs.length === 0) return null;
-  return { ...plan, steps: plan.steps.filter((step) => !inputs.includes(step.id)) };
+async function untouchable(plan: Plan, watch: Oracle['watch']): Promise<Set<string>> {
+  const seen = await watch?.(plan);
+  const first = seen ? seen.indexOf(true) : 0;
+  if (first < 0) return new Set();
+  return new Set(plan.steps.slice(first + 1).map((step) => step.id));
 }
 
 function chunks<T>(items: readonly T[], size: number): T[][] {
@@ -67,17 +71,15 @@ export async function minimize(
 
   if (removableSteps(best).length === 0) return { plan: best, outcome: 'already-minimal', runs };
 
+  let keep = new Set<string>();
   if (!oracle.control) {
-    const probe = withoutInput(best);
-    if (probe) {
-      runs += 1;
-      if ((await oracle.check(probe)).verdict === 'reproduced') {
-        return { plan: best, outcome: 'cannot-tell', runs };
-      }
-    }
+    runs += 1;
+    keep = await untouchable(best, oracle.watch);
   }
+  const removable = (plan: Plan) => removableSteps(plan).filter((id) => !keep.has(id));
+  if (removable(best).length === 0) return { plan: best, outcome: 'cannot-tell', runs };
 
-  const known = new Set(removableSteps(best));
+  const known = new Set(removable(best));
   const suggested = hints.filter((id) => known.has(id));
   if (suggested.length > 0) {
     const candidate = dropSteps(best, suggested);
@@ -85,9 +87,9 @@ export async function minimize(
   }
 
   // Later steps first: they depend on the earlier ones, not the other way round.
-  let size = Math.max(1, Math.ceil(removableSteps(best).length / 2));
+  let size = Math.max(1, Math.ceil(removable(best).length / 2));
   while (runs < maxRuns) {
-    const attempts = chunks(removableSteps(best), size);
+    const attempts = chunks(removable(best), size);
     let changed = false;
     while (attempts.length > 0 && runs < maxRuns) {
       const batch = attempts.splice(0, parallel);

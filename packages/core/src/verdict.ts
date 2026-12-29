@@ -5,6 +5,8 @@ import type { Plan, PlanAssertion } from './schema.ts';
 export const runResultSchema = z.object({
   /** Set when the run never got to the test: no container, no browser, no site. */
   infrastructureError: z.string().optional(),
+  /** For watched runs: whether the wrong value was on the page after each step. */
+  seen: z.array(z.boolean()).optional(),
   steps: z.array(
     z.object({
       id: z.string(),

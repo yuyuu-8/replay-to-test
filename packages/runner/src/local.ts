@@ -23,6 +23,7 @@ export const localExecutor: Executor = async (job) => {
       RTT_IN: input,
       RTT_OUT: output,
       RTT_BASE_URL: job.baseUrl,
+      ...(job.quick ? { RTT_QUICK: '1' } : {}),
     },
     timeoutMs: job.timeoutMs ?? 90_000,
   });

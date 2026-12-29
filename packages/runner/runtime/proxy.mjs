@@ -26,7 +26,7 @@ const server = createServer((incoming, outgoing) => {
   }
   const target = url.protocol === 'http:' && route(url.hostname, url.port || 80);
   if (!target) {
-    outgoing.writeHead(403).end('Not allowed for this test');
+    outgoing.writeHead(403, { 'x-rtt-proxy': 'blocked' }).end('Not allowed for this test');
     return;
   }
   const headers = { ...incoming.headers };
@@ -39,7 +39,9 @@ const server = createServer((incoming, outgoing) => {
     },
   );
   upstream.on('error', () =>
-    outgoing.headersSent ? outgoing.destroy() : outgoing.writeHead(502).end(),
+    outgoing.headersSent
+      ? outgoing.destroy()
+      : outgoing.writeHead(502, { 'x-rtt-proxy': 'unreachable' }).end(),
   );
   outgoing.on('close', () => upstream.destroy());
   incoming.pipe(upstream);

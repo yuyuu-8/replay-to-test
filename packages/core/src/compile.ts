@@ -62,6 +62,26 @@ function check(assertion: PlanAssertion): string {
   }
 }
 
+/** The final check turned around: true while the page shows the wrong value from the recording. */
+function mirror(assertion: PlanAssertion): string {
+  const candidate = picked(assertion.target);
+  const target = `expect(${locatorCode(candidate, { all: assertion.check === 'count' })})`;
+  switch (assertion.check) {
+    case 'text':
+      return `${target}.toHaveText(${literal(assertion.observed)}, options)`;
+    case 'value':
+      return `${target}.toHaveValue(${literal(assertion.observed)}, options)`;
+    case 'count':
+      return `${target}.toHaveCount(${assertion.observed}, options)`;
+    case 'hidden':
+      return `${target}.toBeVisible(options)`;
+    case 'enabled':
+      return `${target}.${assertion.expected ? 'toBeDisabled' : 'toBeEnabled'}(options)`;
+    case 'checked':
+      return `${target}.toBeChecked({ checked: ${!assertion.expected}, ...options })`;
+  }
+}
+
 export function assertionTitle(assertion: PlanAssertion): string {
   switch (assertion.check) {
     case 'text':
@@ -81,6 +101,8 @@ export function assertionTitle(assertion: PlanAssertion): string {
 export interface CompileOptions {
   /** Where `test` and `expect` come from. The runner swaps in versions that report details. */
   from?: string;
+  /** Also look for the wrong value after every step. Needs `watch` from the runner's module. */
+  watch?: boolean;
 }
 
 const pauseCode = (ms: number | undefined) => (ms ? `    await page.waitForTimeout(${ms});\n` : '');
@@ -95,15 +117,15 @@ function before(step: PlanStep): string {
 /** Every string from the recording goes through `literal`, so the output cannot run foreign code. */
 export function compilePlan(
   input: Plan,
-  { from = '@playwright/test' }: CompileOptions = {},
+  { from = '@playwright/test', watch = false }: CompileOptions = {},
 ): string {
   const plan = planSchema.parse(input);
   const steps = plan.steps.map(
     (step) =>
-      `  await test.step(${literal(step.title)}, async () => {\n${before(step)}    ${action(step)}\n  });`,
+      `  await test.step(${literal(step.title)}, async () => {\n${before(step)}    ${action(step)}\n  });${watch ? `\n  await watch((options) => ${mirror(plan.assertion)});` : ''}`,
   );
   const { width, height } = plan.viewport;
-  return `import { expect, test } from ${literal(from)};
+  return `import { expect, test${watch ? ', watch' : ''} } from ${literal(from)};
 
 test.use({ viewport: { width: ${width}, height: ${height} } });
 

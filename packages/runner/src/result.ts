@@ -15,6 +15,7 @@ const reportSchema = z.object({
         )
         .max(501),
       actual: z.union([z.string().max(10_000), z.number(), z.boolean()]).optional(),
+      seen: z.array(z.boolean()).max(500).optional(),
       errors: z.array(z.string().max(5_000)).max(50),
       status: z.string(),
     })
@@ -37,6 +38,7 @@ export function readReport(plan: Plan, json: string): RunResult {
   const last = outcome.steps[plan.steps.length];
   return {
     steps,
+    ...(outcome.seen?.length ? { seen: outcome.seen } : {}),
     ...(last
       ? {
           assertion: {

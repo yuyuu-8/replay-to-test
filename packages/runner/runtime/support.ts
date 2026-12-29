@@ -1,6 +1,24 @@
-import { expect as baseExpect, test } from '@playwright/test';
+import { expect as baseExpect, test as baseTest } from '@playwright/test';
 
-export { test };
+const PROBLEMS: Record<string, string> = {
+  unreachable:
+    'does not answer. If it runs on this machine, make it listen on 127.0.0.1 or 0.0.0.0, not only on ::1',
+  blocked: 'is not in the list of allowed addresses',
+};
+
+/** For Playwright any answer means that the page has opened, even "502" from our own proxy. */
+export const test = baseTest.extend({
+  page: async ({ page }, use) => {
+    const goto = page.goto.bind(page);
+    page.goto = async (...args) => {
+      const response = await goto(...args);
+      const problem = PROBLEMS[response?.headers()['x-rtt-proxy'] ?? ''];
+      if (problem) throw new Error(`${new URL(response!.url()).origin} ${problem}`);
+      return response;
+    };
+    await use(page);
+  },
+});
 
 /** Under this name the reporter looks for the value a failed check saw. */
 export const ACTUAL = 'rtt.actual';
@@ -36,3 +54,14 @@ export const expect = new Proxy(baseExpect, {
     });
   },
 }) as typeof baseExpect;
+
+export const SEEN = 'rtt.seen';
+
+/** Notes whether the wrong value is on the page now. Never fails: it is a question, not a check. */
+export async function watch(check: (options: { timeout: number }) => Promise<void>) {
+  const seen = await check({ timeout: 800 }).then(
+    () => true,
+    () => false,
+  );
+  test.info().annotations.push({ type: SEEN, description: String(seen) });
+}

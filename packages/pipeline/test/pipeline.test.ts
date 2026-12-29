@@ -40,22 +40,38 @@ const ids = (plan: Plan) => plan.steps.map((step) => step.id);
 const site = (visible: (steps: string[]) => boolean) =>
   vi.fn(async (plan: Plan) => (visible(ids(plan)) ? red : green));
 
+/** The wrong value shows up after this step. */
+const appearsAfter = (id: string) => async (plan: Plan) => {
+  const index = ids(plan).indexOf(id);
+  return ids(plan).map((_, position) => position >= index);
+};
+const watch = appearsAfter('last');
+
 describe('shortening', () => {
   it('leaves only the steps the bug needs', async () => {
     const run = site((steps) => steps.includes('type-a') && steps.includes('c'));
     const result = await processRecording({
       journal: journal('n1', 'type-a', 'n2', 'n3', 'c', 'n4', 'n5', 'last'),
       run,
+      watch,
     });
     expect(ids(result.plan)).toEqual(['open', 'type-a', 'c', 'last']);
     expect(result.shortening).toBe('shortened');
   });
 
-  it('touches nothing when the page looks wrong without any input', async () => {
+  it('touches nothing when the page looks wrong from the start', async () => {
     const run = site(() => true);
-    const result = await processRecording({ journal: journal('type-a', 'save', 'last'), run });
+    const recorded = journal('type-a', 'save', 'last');
+    const result = await processRecording({ journal: recorded, run, watch: appearsAfter('open') });
     expect(ids(result.plan)).toEqual(['open', 'type-a', 'save', 'last']);
     expect(result.shortening).toBe('cannot-tell');
+  });
+
+  it('keeps everything after the moment when the value appeared', async () => {
+    const run = site((steps) => steps.includes('b'));
+    const recorded = journal('noise', 'b', 'maybe', 'last');
+    const result = await processRecording({ journal: recorded, run, watch: appearsAfter('b') });
+    expect(ids(result.plan)).toEqual(['open', 'b', 'maybe', 'last']);
   });
 
   it('shortens such a bug when a fixed version is there to compare with', async () => {
@@ -73,6 +89,7 @@ describe('shortening', () => {
     await processRecording({
       journal: journal(...Array.from({ length: 40 }, (_, index) => `s${index}`)),
       run,
+      watch,
       maxShortenRuns: 10,
     });
     // One check, two repeats, the budget (one batch may go over by a run), two last repeats.
@@ -115,7 +132,7 @@ describe('advisor', () => {
 
   it('cannot remove a step the bug needs', async () => {
     const advisor: Advisor = async () => ({ drop: ['type-a', 'c'], titles: [], picks: [] });
-    const result = await processRecording({ journal: recorded, run: run(), advisor });
+    const result = await processRecording({ journal: recorded, run: run(), watch, advisor });
     expect(ids(result.plan)).toEqual(['open', 'type-a', 'c', 'last']);
   });
 
@@ -125,7 +142,7 @@ describe('advisor', () => {
       titles: [{ id: 'c', title: 'Open the deal' }],
       picks: [],
     });
-    const result = await processRecording({ journal: recorded, run: run(), advisor });
+    const result = await processRecording({ journal: recorded, run: run(), watch, advisor });
     expect(result.plan.steps[2]?.title).toBe('Open the deal');
   });
 
@@ -135,7 +152,7 @@ describe('advisor', () => {
       model: 'm',
       fetch: async () => new Response('no', { status: 500 }),
     });
-    const result = await processRecording({ journal: recorded, run: run(), advisor });
+    const result = await processRecording({ journal: recorded, run: run(), watch, advisor });
     expect(ids(result.plan)).toEqual(['open', 'type-a', 'c', 'last']);
     expect(result.advisorError).toContain('500');
   });

@@ -7,12 +7,12 @@ import type { RunJob } from './types.ts';
 
 const MAX_REPORT = 5_000_000;
 
-export async function writeJob({ plan, dir }: RunJob, support: string) {
+export async function writeJob({ plan, dir, watch = false }: RunJob, support: string) {
   const input = join(dir, 'in');
   const output = join(dir, 'out');
   await mkdir(input, { recursive: true });
   await mkdir(output, { recursive: true });
-  await writeFile(join(input, 'bug.spec.ts'), compilePlan(plan, { from: support }));
+  await writeFile(join(input, 'bug.spec.ts'), compilePlan(plan, { from: support, watch }));
   return { input, output };
 }
 

@@ -25,8 +25,10 @@ export default class ResultReporter implements Reporter {
   }
 
   onTestEnd(_test: TestCase, result: TestResult) {
-    const actual = result.annotations.find((item) => item.type === ACTUAL)?.description;
+    const actual = result.annotations.findLast((item) => item.type === ACTUAL)?.description;
+    const seen = result.annotations.filter((item) => item.type === 'rtt.seen');
     this.outcome = {
+      seen: seen.map((item) => item.description === 'true'),
       steps: result.steps
         .filter((step) => step.category === 'test.step')
         .map((step) => ({

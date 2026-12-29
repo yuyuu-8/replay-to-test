@@ -51,10 +51,11 @@ let siteIsUp = true;
 const close = vi.fn(async () => {});
 const openRunner = vi.fn<OpenRunner>(async () => ({
   // The bug is there unless the page is opened without `?bugs=`.
-  run: async ({ plan }) => {
+  run: async ({ plan, watch }) => {
     if (!siteIsUp) return { infrastructureError: 'ECONNREFUSED', steps: [] };
     const [first] = plan.steps;
-    return outcome(plan, first?.kind === 'goto' && !first.path.includes('bugs='));
+    const seen = watch ? { seen: plan.steps.map(({ id }) => id === 'last') } : {};
+    return { ...seen, ...outcome(plan, first?.kind === 'goto' && !first.path.includes('bugs=')) };
   },
   close,
 }));

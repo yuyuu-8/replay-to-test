@@ -45,7 +45,7 @@ export function Player({ events, marks, jump, onTime }: Props) {
     player.on('finish', () => setPlaying(false));
     const observer = new ResizeObserver(fit);
     observer.observe(root);
-     
+
     setTotal(player.getMetaData().totalTime);
     player.pause(0);
     return () => {
@@ -76,7 +76,7 @@ export function Player({ events, marks, jump, onTime }: Props) {
   useEffect(() => {
     if (!jump || jump === lastJump.current) return;
     lastJump.current = jump;
-     
+
     seek(jump.atMs);
   });
 

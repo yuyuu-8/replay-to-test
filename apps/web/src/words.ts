@@ -58,7 +58,7 @@ export const SHORTENING: Record<string, string> = {
   shortened: 'Extra steps were removed. The bug still shows without them.',
   'already-minimal': 'Every step is needed: without any of them the bug does not show.',
   'cannot-tell':
-    'All steps were kept. The page looks just as wrong without any input, so runs alone cannot tell which steps matter. Give the address of a fixed version to shorten the test.',
+    'All steps were kept. The wrong value was on the page before these actions, so runs alone cannot tell which of them had to change it. Give the address of a fixed version to shorten the test.',
 };
 
 export function clock(ms: number): string {

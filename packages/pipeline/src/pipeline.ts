@@ -17,6 +17,8 @@ export interface PipelineOptions {
   run: (plan: Plan, stage: Stage) => Promise<Judgement>;
   /** The same site with the bug fixed. Its presence makes the result a proof. */
   runFixed?: (plan: Plan, stage: Stage) => Promise<Judgement>;
+  /** Runs the plan and tells after which steps the wrong value was on the page. */
+  watch?: (plan: Plan) => Promise<boolean[] | undefined>;
   advisor?: Advisor;
   onStage?: (stage: Stage) => void;
   repeats?: number;
@@ -57,6 +59,7 @@ export async function processRecording({
   journal,
   run,
   runFixed,
+  watch,
   advisor,
   onStage,
   repeats = 2,
@@ -128,6 +131,7 @@ export async function processRecording({
     plan,
     {
       check: (candidate) => run(candidate, 'shorten'),
+      ...(watch ? { watch } : {}),
       ...(runFixed && fixedWorks
         ? { control: (candidate: Plan) => runFixed(candidate, 'shorten') }
         : {}),
