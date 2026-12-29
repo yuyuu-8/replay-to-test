@@ -1,0 +1,111 @@
+import { literal, locatorCode } from './locator.ts';
+import { picked } from './plan.ts';
+import {
+  planSchema,
+  type Plan,
+  type PlanAssertion,
+  type PlanStep,
+  type TypedValue,
+} from './schema.ts';
+
+/** Made-up text with the same shape as the real one, which never left the tester's page. */
+export function syntheticValue(shape: string): string {
+  let digit = 0;
+  return shape.replace(/9/g, () => String((++digit % 9) + 1));
+}
+
+const typed = (value: TypedValue) =>
+  literal('text' in value ? value.text : syntheticValue(value.shape));
+
+function action(step: PlanStep): string {
+  if (step.kind === 'goto') return `await page.goto(${literal(step.path)});`;
+  const locator = locatorCode(picked(step.target));
+  switch (step.kind) {
+    case 'click':
+      return `await ${locator}.click();`;
+    case 'dblclick':
+      return `await ${locator}.dblclick();`;
+    case 'fill': {
+      if (step.keyDelay === undefined) return `await ${locator}.fill(${typed(step.value)});`;
+      const options = step.keyDelay > 0 ? `, { delay: ${step.keyDelay} }` : '';
+      return [
+        `const field = ${locator};`,
+        `await field.clear();`,
+        `await field.pressSequentially(${typed(step.value)}${options});`,
+      ].join('\n    ');
+    }
+    case 'press':
+      return `await ${locator}.press(${literal(step.key)});`;
+    case 'check':
+      return `await ${locator}.setChecked(${step.checked});`;
+    case 'select':
+      return `await ${locator}.selectOption({ label: ${literal(step.option)} });`;
+  }
+}
+
+function check(assertion: PlanAssertion): string {
+  const candidate = picked(assertion.target);
+  const target = `await expect(${locatorCode(candidate, { all: assertion.check === 'count' })})`;
+  switch (assertion.check) {
+    case 'text':
+      return `${target}.toHaveText(${literal(assertion.expected)});`;
+    case 'value':
+      return `${target}.toHaveValue(${literal(assertion.expected)});`;
+    case 'count':
+      return `${target}.toHaveCount(${assertion.expected});`;
+    case 'hidden':
+      return `${target}.toBeHidden();`;
+    case 'enabled':
+      return `${target}.${assertion.expected ? 'toBeEnabled' : 'toBeDisabled'}();`;
+    case 'checked':
+      return `${target}.toBeChecked({ checked: ${assertion.expected} });`;
+  }
+}
+
+export function assertionTitle(assertion: PlanAssertion): string {
+  switch (assertion.check) {
+    case 'text':
+    case 'value':
+      return assertion.expected === '' ? 'Expect it to be empty' : `Expect “${assertion.expected}”`;
+    case 'count':
+      return `Expect ${assertion.expected} of them`;
+    case 'hidden':
+      return 'Expect it not to be shown';
+    case 'enabled':
+      return `Expect it to be ${assertion.expected ? 'enabled' : 'disabled'}`;
+    case 'checked':
+      return `Expect it to be ${assertion.expected ? 'checked' : 'unchecked'}`;
+  }
+}
+
+export interface CompileOptions {
+  /** Where `test` and `expect` come from. The runner swaps in versions that report details. */
+  from?: string;
+}
+
+const pauseCode = (ms: number | undefined) => (ms ? `    await page.waitForTimeout(${ms});\n` : '');
+
+/** Every string from the recording goes through `literal`, so the output cannot run foreign code. */
+export function compilePlan(
+  input: Plan,
+  { from = '@playwright/test' }: CompileOptions = {},
+): string {
+  const plan = planSchema.parse(input);
+  const steps = plan.steps.map(
+    (step) =>
+      `  await test.step(${literal(step.title)}, async () => {\n${pauseCode(step.pause)}    ${action(step)}\n  });`,
+  );
+  const { width, height } = plan.viewport;
+  return `import { expect, test } from ${literal(from)};
+
+test.use({ viewport: { width: ${width}, height: ${height} } });
+
+test(${literal(plan.title)}, async ({ page }) => {
+${steps.join('\n\n')}
+
+  await test.step(${literal(assertionTitle(plan.assertion).slice(0, 300))}, async () => {
+${pauseCode(plan.assertionPause)}    ${check(plan.assertion)}
+  });
+});
+`;
+}

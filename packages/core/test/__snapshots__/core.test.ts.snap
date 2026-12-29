@@ -1,0 +1,32 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`compilePlan > writes a readable test 1`] = `
+"import { expect, test } from '@playwright/test';
+
+test.use({ viewport: { width: 1280, height: 720 } });
+
+test('The amount is not updated', async ({ page }) => {
+  await test.step('Open /?bugs=x', async () => {
+    await page.goto('/?bugs=x');
+  });
+
+  await test.step('Click button “Edit”', async () => {
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  });
+
+  await test.step('Fill in “Amount”', async () => {
+    const field = page.getByLabel('Amount', { exact: true });
+    await field.clear();
+    await field.pressSequentially('47,000');
+  });
+
+  await test.step('Click button “Save”', async () => {
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+  });
+
+  await test.step('Expect “$47,000”', async () => {
+    await expect(page.getByRole('row').filter({ hasText: 'Northside Auto' }).getByRole('cell').nth(4)).toHaveText('$47,000');
+  });
+});
+"
+`;
