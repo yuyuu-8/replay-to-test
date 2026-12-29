@@ -8,7 +8,8 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "bench": "RTT_BENCH=${RTT_BENCH:-1} playwright test bench --workers=5"
   },
   "dependencies": {
     "@playwright/test": "1.66.1",
@@ -17,6 +18,7 @@
   },
   "devDependencies": {
     "@rtt/demo": "workspace:*",
+    "@rtt/pipeline": "workspace:*",
     "@rtt/recorder": "workspace:*",
     "@types/node": "^26.6.12",
     "esbuild": "^0.28.2"

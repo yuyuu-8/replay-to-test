@@ -74,6 +74,13 @@ describe('shortening', () => {
     expect(ids(result.plan)).toEqual(['open', 'b', 'maybe', 'last']);
   });
 
+  it('does not call a test minimal when some steps were never tried', async () => {
+    const run = site((steps) => steps.includes('b'));
+    const recorded = journal('b', 'maybe', 'last');
+    const result = await processRecording({ journal: recorded, run, watch: appearsAfter('b') });
+    expect(result.shortening).toBe('cannot-tell');
+  });
+
   it('shortens such a bug when a fixed version is there to compare with', async () => {
     const result = await processRecording({
       journal: journal('noise', 'type-a', 'save', 'last'),

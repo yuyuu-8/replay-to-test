@@ -12,7 +12,11 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "lint": "eslint .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "dev": "pnpm --filter @rtt/web build && pnpm --filter @rtt/server start",
+    "bench": "pnpm --filter @rtt/runner bench",
+    "runner:image": "docker build -t rtt-runner:1.66.1 packages/runner",
+    "extension": "pnpm --filter @rtt/extension build"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -106,6 +106,7 @@ export async function minimize(
     size = Math.max(1, Math.floor(size / 2));
   }
 
-  const outcome = best.steps.length < original.steps.length ? 'shortened' : 'already-minimal';
-  return { plan: best, outcome, runs };
+  if (best.steps.length < original.steps.length) return { plan: best, outcome: 'shortened', runs };
+  // "Every step is needed" may be said only when every step was tried.
+  return { plan: best, outcome: keep.size > 0 ? 'cannot-tell' : 'already-minimal', runs };
 }

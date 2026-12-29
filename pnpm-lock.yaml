@@ -415,6 +415,9 @@ importers:
       '@rtt/demo':
         specifier: workspace:*
         version: link:../../apps/demo
+      '@rtt/pipeline':
+        specifier: workspace:*
+        version: link:../pipeline
       '@rtt/recorder':
         specifier: workspace:*
         version: link:../recorder
