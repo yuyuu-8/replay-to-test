@@ -135,6 +135,16 @@ describe('recovery', () => {
     expect(result.judgement.verdict).toBe('reproduced');
   });
 
+  it('repeats the recorded timing when a step fails whatever the locator is', async () => {
+    const run = vi.fn(async (plan: Plan): Promise<Judgement> =>
+      plan.steps.some((step) => step.pause)
+        ? red
+        : { verdict: 'broken', reason: 'step-failed', stepId: 'b' },
+    );
+    const result = await processRecording({ journal: journal('a', 'b'), run });
+    expect(result.judgement.verdict).toBe('reproduced');
+  });
+
   it('reports a bug that comes and goes', async () => {
     let calls = 0;
     const run = vi.fn(async () => (++calls % 2 ? red : green));

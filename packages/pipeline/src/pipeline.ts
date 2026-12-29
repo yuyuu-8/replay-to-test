@@ -112,6 +112,17 @@ export async function processRecording({
     }
   }
 
+  if (judgement.reason === 'step-failed') {
+    // Not the locator then. A window that is still opening swallows a click that comes too early.
+    onStage?.('timing');
+    const timed = withRecordedTiming(buildPlan(journal), journal);
+    const again = await run(timed, 'timing');
+    if (again.verdict === 'reproduced') {
+      plan = timed;
+      judgement = again;
+    }
+  }
+
   if (judgement.verdict !== 'reproduced') {
     return { plan, judgement, confirmed: false, shortening: 'skipped', ...extra() };
   }
