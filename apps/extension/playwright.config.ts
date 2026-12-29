@@ -1,5 +1,12 @@
 import { defineConfig } from '@playwright/test';
 
+const stand = (name: string, port: number) => ({
+  command: `pnpm --filter @rtt/${name} build && pnpm --filter @rtt/${name} preview`,
+  url: `http://localhost:${port}`,
+  timeout: 180_000,
+  reuseExistingServer: !process.env.CI,
+});
+
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
@@ -7,9 +14,5 @@ export default defineConfig({
   reporter: 'list',
   timeout: 60_000,
   use: { actionTimeout: 5_000 },
-  webServer: {
-    command: 'pnpm --filter @rtt/demo build && pnpm --filter @rtt/demo preview',
-    url: 'http://localhost:4310',
-    reuseExistingServer: !process.env.CI,
-  },
+  webServer: [stand('demo', 4310), stand('demo-angular', 4320)],
 });

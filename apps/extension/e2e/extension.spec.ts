@@ -5,8 +5,9 @@ import { expect, type Page } from '@playwright/test';
 import { buildPlan, compilePlan, judge, type Journal } from '@rtt/core';
 import type { BugId } from '@rtt/demo/bugs';
 import { SCENARIOS } from '@rtt/demo/scenarios';
+import { SCENARIOS as WORKSHOP } from '@rtt/demo-angular/scenarios';
 import { localExecutor } from '@rtt/runner';
-import { DEMO, finish, pointAt, saved, start, test } from './fixtures.ts';
+import { finish, pointAt, saved, start, test } from './fixtures.ts';
 
 const DATA = fileURLToPath(new URL('../../../packages/runner/.data', import.meta.url));
 
@@ -14,7 +15,7 @@ async function verdict(journal: Journal) {
   await mkdir(DATA, { recursive: true });
   const dir = await mkdtemp(join(DATA, 'ext-'));
   const plan = buildPlan(journal);
-  const judgement = judge(plan, await localExecutor({ plan, baseUrl: DEMO, dir }));
+  const judgement = judge(plan, await localExecutor({ plan, baseUrl: plan.origin, dir }));
   await rm(dir, { recursive: true });
   return { judgement, code: compilePlan(plan) };
 }
@@ -101,5 +102,41 @@ test('strict mode keeps data in the page', async ({ context, extensionId }) => {
   // The interface itself is still readable.
   expect(raw).toContain('New deal');
   const fills = journal.steps.filter((step) => step.kind === 'fill');
-  expect(fills.map((step) => 'shape' in step.value && step.value.shape)).toContain('99,999');
+  // The mask adds the comma, nobody types it.
+  expect(fills.map((step) => 'shape' in step.value && step.value.shape)).toContain('99999');
+});
+
+const ANGULAR = 'http://localhost:4320';
+
+test('the bar can be used while a window of Angular CDK is open', async ({
+  context,
+  extensionId,
+}) => {
+  const page = await start(context, extensionId, `${ANGULAR}/?bugs=phone-lost-on-tab`, 'open');
+  await WORKSHOP['phone-lost-on-tab'].steps(page);
+  const { x, y } = (await page.locator('#phone').boundingBox())!;
+  await pointAt(page, x + 20, y + 10);
+  await page.getByRole('textbox', { name: 'The value should be' }).fill('(555) 010-2030');
+  const { journal } = await saved(await finish(context, page, 'The phone is lost'));
+  const { judgement, code } = await verdict(journal);
+  expect(judgement, code).toMatchObject({ verdict: 'reproduced' });
+});
+
+test('a tooltip stays open for the keyboard shortcut', async ({ context, extensionId }) => {
+  const page = await start(context, extensionId, `${ANGULAR}/?bugs=tooltip-stale`, 'open');
+  await WORKSHOP['tooltip-stale'].steps(page);
+  await page.keyboard.press('Alt+Shift+KeyM');
+  // Away from the price, over the tooltip. Without the shortcut it would close on the way.
+  const tooltip = page.locator('.ant-tooltip-inner');
+  const { x, y, width, height } = (await tooltip.boundingBox())!;
+  await page.mouse.move(x - 200, y - 100, { steps: 5 });
+  await page.waitForTimeout(500);
+  await page.mouse.move(x + width / 2, y + height / 2, { steps: 5 });
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.getByRole('textbox', { name: 'The text should be' }).fill('Parts: $80');
+  const { journal } = await saved(await finish(context, page, 'The tooltip is old'));
+  expect(journal.steps.at(-1)!.kind).toBe('hover');
+  const { judgement, code } = await verdict(journal);
+  expect(judgement, code).toMatchObject({ verdict: 'reproduced' });
 });

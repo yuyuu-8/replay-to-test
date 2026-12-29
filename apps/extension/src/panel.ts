@@ -22,6 +22,27 @@ export interface PanelOptions {
   onCancel: () => Promise<void>;
 }
 
+/**
+ * Moves the panel above everything else. Windows and menus of some libraries (Angular CDK among
+ * them) live in the browser's top layer, where no z-index reaches; whoever came last is on top.
+ */
+function raise() {
+  if (!host?.isConnected) return;
+  if (host.matches(':popover-open')) host.hidePopover();
+  host.showPopover();
+}
+
+const LEAVING = ['mouseout', 'mouseleave', 'pointerout', 'pointerleave'];
+const hold = (event: Event) => event.stopImmediatePropagation();
+
+/** Keeps menus and tooltips open: the page does not get to know that the mouse has left. */
+function freeze() {
+  for (const type of LEAVING) window.addEventListener(type, hold, { capture: true });
+  return () => {
+    for (const type of LEAVING) window.removeEventListener(type, hold, { capture: true });
+  };
+}
+
 type Child = Node | string;
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -74,6 +95,7 @@ function choicesFor(seen: Observation): Choice[] {
 /** The recording bar, the element picker and the "what is wrong" form, all inside the page. */
 export function mountPanel({ privacy, startedAt, onMark, onFinish, onCancel }: PanelOptions): void {
   host = document.createElement(HOST_TAG);
+  host.popover = 'manual';
   const root = host.attachShadow({ mode: 'open' });
   const style = el('style', { textContent: css });
 
@@ -84,7 +106,26 @@ export function mountPanel({ privacy, startedAt, onMark, onFinish, onCancel }: P
 
   const show = (...nodes: Node[]) => root.replaceChildren(style, ...nodes);
 
+  let unfreeze: (() => void) | null = null;
+
+  // Pressing the button means taking the mouse off the menu or the tooltip that is wrong.
+  const onKey = (event: KeyboardEvent) => {
+    if (event.code !== 'KeyM' || !event.altKey || !event.shiftKey || unfreeze) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    pick();
+  };
+  // Does not bubble, but can be seen on its way down.
+  const onToggle = (event: Event) => {
+    if (event.target !== host && (event as ToggleEvent).newState === 'open') raise();
+  };
+  window.addEventListener('keydown', onKey, { capture: true });
+  document.addEventListener('toggle', onToggle, { capture: true });
+
   const close = () => {
+    unfreeze?.();
+    window.removeEventListener('keydown', onKey, { capture: true });
+    document.removeEventListener('toggle', onToggle, { capture: true });
     clearInterval(timer);
     host?.remove();
   };
@@ -110,6 +151,7 @@ export function mountPanel({ privacy, startedAt, onMark, onFinish, onCancel }: P
       el('span', { className: 'dot' }),
       time,
       mark,
+      el('span', { className: 'keys' }, 'or Alt+Shift+M'),
       el('button', { onclick: cancel }, 'Cancel'),
     );
     // Keep the focus where it is: losing it closes menus and changes the page.
@@ -120,6 +162,7 @@ export function mountPanel({ privacy, startedAt, onMark, onFinish, onCancel }: P
 
   function pick() {
     onMark();
+    unfreeze ??= freeze();
     const box = el('div', { className: 'box', hidden: true });
     // A sheet over the page: disabled buttons get no mouse events of their own.
     const shade = el('div', { className: 'shade' });
@@ -163,8 +206,12 @@ export function mountPanel({ privacy, startedAt, onMark, onFinish, onCancel }: P
       return el('div', { className: 'option' }, radio, text, ...(input ? [input] : []));
     });
 
-    const byText = seen.candidates.find((item) => item.within?.hasText)?.within?.hasText;
-    const byNumber = seen.candidates.find((item) => item.within?.nth !== undefined)?.within?.nth;
+    const byText = seen.candidates.flatMap(({ within }) =>
+      within && 'role' in within && within.hasText ? [within.hasText] : [],
+    )[0];
+    const byNumber = seen.candidates.flatMap(({ within }) =>
+      within && 'nth' in within && within.nth !== undefined ? [within.nth] : [],
+    )[0];
     const row = el('select', {}, el('option', { value: 'content' }, `The row with “${byText}”`));
     row.append(el('option', { value: 'position' }, `Row number ${byNumber}, whatever it shows`));
     const sorted = element
@@ -202,6 +249,7 @@ export function mountPanel({ privacy, startedAt, onMark, onFinish, onCancel }: P
         seen,
         choices[index]!.read(),
         position ? 'position' : 'content',
+        privacy,
       );
       close();
       void onFinish({
@@ -209,13 +257,17 @@ export function mountPanel({ privacy, startedAt, onMark, onFinish, onCancel }: P
         assertion,
         pickedAt,
         viewport: { width: innerWidth, height: innerHeight },
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       });
     });
     show(box, form);
   }
 
   showBar();
-  const attach = () => document.documentElement.append(host!);
+  const attach = () => {
+    document.documentElement.append(host!);
+    raise();
+  };
   if (document.documentElement) attach();
   else document.addEventListener('DOMContentLoaded', attach);
 }

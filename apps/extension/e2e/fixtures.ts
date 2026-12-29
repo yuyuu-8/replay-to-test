@@ -31,7 +31,7 @@ export async function start(
   privacy: 'open' | 'strict',
 ) {
   const page = await context.newPage();
-  await page.goto(DEMO + path);
+  await page.goto(new URL(path, DEMO).href);
   const popup = await context.newPage();
   await popup.goto(`chrome-extension://${id}/popup.html`);
   const tabId = await popup.evaluate(async (url) => {

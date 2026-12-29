@@ -1,5 +1,9 @@
 :host {
   all: initial;
+  /* A popover comes with its own box, and this one has nothing to show by itself. */
+  position: fixed;
+  inset: 0 auto auto 0;
+  overflow: visible;
 }
 * {
   box-sizing: border-box;
@@ -31,6 +35,10 @@
   height: 10px;
   border-radius: 50%;
   background: #d0342c;
+}
+.keys {
+  color: #5b657a;
+  white-space: nowrap;
 }
 .time {
   min-width: 38px;

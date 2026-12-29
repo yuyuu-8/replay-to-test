@@ -15,6 +15,7 @@ export interface Finish {
   /** Wall clock time when the tester clicked the wrong element. */
   pickedAt: number;
   viewport: { width: number; height: number };
+  timezone: string;
 }
 
 /** From the page to the service worker. */
