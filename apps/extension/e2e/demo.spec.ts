@@ -1,12 +1,12 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import type { BugId } from '@rtt/demo/bugs';
 import { DEMO, finish, pointAt, start, test } from './fixtures.ts';
 import { connect, startServer } from './server.ts';
 
-// Makes the recordings for the static demo: RTT_DEMO=1 RTT_SLOW=250 playwright test demo
+// Makes the recordings for the static demo: RTT_DEMO=1 playwright test demo
 test.skip(!process.env.RTT_DEMO, 'Set RTT_DEMO=1 to record the demo again');
 
 const OUT = fileURLToPath(new URL('../../web/public-demo/demo', import.meta.url));
@@ -20,21 +20,49 @@ interface Story {
   comment: string;
 }
 
-const choose = async (page: Page, label: string, option: string) => {
-  await page.getByRole('combobox', { name: label }).click();
-  await page.getByRole('option', { name: option, exact: true }).click();
-};
+/** Moves and types at the pace of a person: these recordings are there to be watched. */
+async function point(page: Page, target: Locator) {
+  await target.scrollIntoViewIfNeeded();
+  const { x, y, width, height } = (await target.boundingBox())!;
+  await page.mouse.move(x + Math.min(width / 2, 60), y + height / 2, { steps: 30 });
+  await page.waitForTimeout(500);
+}
+
+async function click(page: Page, target: Locator) {
+  await expect(target).toBeEnabled();
+  await point(page, target);
+  await target.click({ position: await inside(target) });
+  await page.waitForTimeout(900);
+}
+
+/** The spot `point` has moved to, so that the cursor does not jump. */
+async function inside(target: Locator) {
+  const { width, height } = (await target.boundingBox())!;
+  return { x: Math.min(width / 2, 60), y: height / 2 };
+}
+
+async function type(page: Page, target: Locator, text: string) {
+  await click(page, target);
+  await target.press('ControlOrMeta+a');
+  await target.pressSequentially(text, { delay: 130 });
+  await page.waitForTimeout(700);
+}
+
+async function choose(page: Page, label: string, option: string) {
+  await click(page, page.getByRole('combobox', { name: label }));
+  await click(page, page.getByRole('option', { name: option, exact: true }));
+}
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
 const STORIES: Story[] = [
   {
     bug: 'page-not-reset',
     title: 'Filtering from page 3 shows an empty table',
     async steps(page) {
-      await page.getByRole('button', { name: 'New deal' }).click();
-      await page.getByLabel('Merchant').fill('Test');
-      await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
-      await page.getByRole('button', { name: 'Next' }).click();
-      await page.getByRole('button', { name: 'Next' }).click();
+      await click(page, page.getByRole('checkbox', { name: 'Select Northside Auto' }));
+      await click(page, button(page, 'Next'));
+      await click(page, button(page, 'Next'));
       await choose(page, 'Status', 'In review');
     },
     wrong: (page) => page.getByText('No deals found'),
@@ -45,16 +73,14 @@ const STORIES: Story[] = [
     bug: 'double-create',
     title: 'A double click on Create adds the deal twice',
     async steps(page) {
-      await page
-        .getByRole('checkbox', { name: 'Select Golden Wok' })
-        .or(page.getByRole('checkbox', { name: 'Select Northside Auto' }))
-        .first()
-        .check();
-      await page.getByRole('button', { name: 'New deal' }).click();
-      await page.getByLabel('Merchant').fill('River Cafe');
+      await click(page, page.getByRole('checkbox', { name: 'Select Northside Auto' }));
+      await click(page, button(page, 'New deal'));
+      await type(page, page.getByLabel('Merchant'), 'River Cafe');
       await choose(page, 'Manager', 'Boris Lee');
-      await page.getByLabel('Amount', { exact: true }).fill('5000');
-      await page.getByRole('button', { name: 'Create' }).dblclick();
+      await type(page, page.getByLabel('Amount', { exact: true }), '5000');
+      const create = button(page, 'Create');
+      await point(page, create);
+      await create.dblclick({ position: await inside(create) });
       await expect(page.getByRole('dialog')).toBeHidden();
     },
     wrong: (page) => page.getByText('14 deals'),
@@ -66,12 +92,12 @@ const STORIES: Story[] = [
     bug: 'row-not-refreshed',
     title: 'The amount is not updated after saving',
     async steps(page) {
-      await page.getByRole('button', { name: 'Next' }).click();
-      await page.getByRole('button', { name: 'Previous' }).click();
+      await click(page, button(page, 'Next'));
+      await click(page, button(page, 'Previous'));
       const row = page.getByRole('row').filter({ hasText: 'Northside Auto' });
-      await row.getByRole('button', { name: 'Edit' }).click();
-      await page.getByLabel('Amount', { exact: true }).fill('47000');
-      await page.getByRole('button', { name: 'Save' }).click();
+      await click(page, row.getByRole('button', { name: 'Edit' }));
+      await type(page, page.getByLabel('Amount', { exact: true }), '47000');
+      await click(page, button(page, 'Save'));
       await expect(page.getByRole('dialog')).toBeHidden();
     },
     wrong: (page) =>
@@ -92,7 +118,11 @@ STORIES.forEach((story, index) => {
     try {
       const own = await connect(context, extensionId, server);
       const page = await start(context, extensionId, `/?bugs=${story.bug}`, 'open');
+      await page.waitForTimeout(1_500);
       await story.steps(page);
+      // Time to see what went wrong.
+      await point(page, story.wrong(page));
+      await page.waitForTimeout(2_500);
       const box = (await story.wrong(page).boundingBox())!;
       await pointAt(page, box.x + box.width / 2, box.y + box.height / 2);
       await story.expectation(page);

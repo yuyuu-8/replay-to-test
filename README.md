@@ -27,6 +27,8 @@ With the address of a version without the bug the test is also run there. Red wi
 
 Steps are removed only when runs can prove that they do not matter. "The amount did not change after saving" looks the same when nothing was saved, so the tool first finds out when the wrong value appeared and does not touch any step after that, unless there is a fixed version to compare with.
 
+Some bugs show only at the pace of a person. If a quick run misses the bug, the test first gets one pause before the check, and only then the recorded pauses and typing speed.
+
 The test itself is plain Playwright code without dependencies on this project.
 
 ## Numbers
