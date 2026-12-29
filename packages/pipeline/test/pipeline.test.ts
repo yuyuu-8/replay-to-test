@@ -164,6 +164,23 @@ describe('advisor', () => {
     expect(result.advisorError).toContain('500');
   });
 
+  it('waits when the service asks to', async () => {
+    let calls = 0;
+    const advisor = chatAdvisor({
+      baseUrl: 'http://llm/v1',
+      model: 'm',
+      fetch: async () => {
+        calls += 1;
+        if (calls === 1)
+          return new Response('', { status: 429, headers: { 'retry-after': '0.01' } });
+        return Response.json({ choices: [{ message: { content: '{"drop":["noise"]}' } }] });
+      },
+    });
+    const result = await processRecording({ journal: recorded, run: run(), watch, advisor });
+    expect(calls).toBe(2);
+    expect(result.advisorError).toBeUndefined();
+  });
+
   it('sends no made-up or masked values and checks the answer', async () => {
     let body = '';
     const advisor = chatAdvisor({

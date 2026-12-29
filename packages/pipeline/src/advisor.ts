@@ -56,6 +56,19 @@ function summary(plan: Plan, failure?: { stepId: string; error: string }) {
   };
 }
 
+const MAX_WAIT = 30_000;
+
+/** Free plans allow few requests a minute and say how long to wait. */
+async function patiently(request: () => Promise<Response>): Promise<Response> {
+  for (let attempt = 0; ; attempt += 1) {
+    const response = await request();
+    const wait = Number(response.headers.get('retry-after')) * 1000;
+    if (response.status !== 429 || attempt === 3 || !(wait > 0 && wait <= MAX_WAIT))
+      return response;
+    await new Promise((resolve) => setTimeout(resolve, wait));
+  }
+}
+
 const replySchema = z.object({
   choices: z.array(z.object({ message: z.object({ content: z.string() }) })).min(1),
 });
@@ -67,23 +80,25 @@ export function chatAdvisor({
   fetch: send = fetch,
 }: ChatSettings): Advisor {
   return async (plan, failure) => {
-    const response = await send(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: SYSTEM },
-          { role: 'user', content: JSON.stringify(summary(plan, failure)) },
-        ],
+    const response = await patiently(() =>
+      send(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0,
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: SYSTEM },
+            { role: 'user', content: JSON.stringify(summary(plan, failure)) },
+          ],
+        }),
+        signal: AbortSignal.timeout(30_000),
       }),
-      signal: AbortSignal.timeout(30_000),
-    });
+    );
     if (!response.ok) throw new Error(`The language model answered with ${response.status}`);
     const reply = replySchema.parse(await response.json());
     return planEditSchema.parse(JSON.parse(reply.choices[0]!.message.content));
