@@ -349,3 +349,35 @@ td.number {
   bottom: auto;
   top: 0;
 }
+
+.caption {
+  max-width: none;
+  min-height: 46px;
+  padding: 11px 14px;
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+}
+.caption.problem {
+  color: var(--bad);
+}
+.caption .muted {
+  font-weight: 400;
+}
+.mark.extra {
+  background: var(--card);
+  border-color: var(--muted);
+}
+.steps .extra .link {
+  color: var(--muted);
+}
+.steps [aria-current] .link {
+  font-weight: 600;
+}
+select {
+  font: inherit;
+  color: inherit;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--card);
+}

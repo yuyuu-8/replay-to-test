@@ -7,8 +7,16 @@ export interface Mark {
   id: string;
   atMs: number;
   label: string;
-  kind: 'step' | 'comment' | 'problem';
+  /** `extra`: recorded, but not needed for the bug and left out of the test. */
+  kind: 'step' | 'extra' | 'comment' | 'problem';
 }
+
+/** What is happening at this moment of the replay. */
+export function currentMark(marks: Mark[], time: number): Mark | undefined {
+  return marks.findLast((mark) => mark.kind !== 'comment' && mark.atMs <= time);
+}
+
+const SPEEDS = [0.5, 1, 2];
 
 interface Props {
   events: eventWithTime[];
@@ -24,6 +32,7 @@ export function Player({ events, marks, jump, onTime }: Props) {
   const [total, setTotal] = useState(0);
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(1);
 
   useEffect(() => {
     const root = frame.current!;
@@ -42,7 +51,10 @@ export function Player({ events, marks, jump, onTime }: Props) {
       root.style.height = `${height * scale}px`;
     };
     player.on('resize', fit);
-    player.on('finish', () => setPlaying(false));
+    player.on('finish', () => {
+      setPlaying(false);
+      setTime(player.getMetaData().totalTime);
+    });
     const observer = new ResizeObserver(fit);
     observer.observe(root);
 
@@ -86,11 +98,17 @@ export function Player({ events, marks, jump, onTime }: Props) {
     setPlaying(!playing);
   }
 
+  const current = currentMark(marks, time);
+
   const place = (ms: number) => `${total ? Math.min(100, (Math.max(0, ms) / total) * 100) : 0}%`;
 
   return (
     <section className="player" aria-label="Replay">
       <div className="screen" ref={frame} />
+      <p className={`caption ${current?.kind ?? ''}`}>
+        {current?.label ?? 'Start of the recording'}
+        {current?.kind === 'extra' && <span className="muted"> (not needed for the bug)</span>}
+      </p>
       <div className="controls">
         <button onClick={toggle}>{playing ? 'Pause' : 'Play'}</button>
         <div className="timeline">
@@ -118,6 +136,21 @@ export function Player({ events, marks, jump, onTime }: Props) {
         <span className="time">
           {clock(time)} / {clock(total)}
         </span>
+        <select
+          aria-label="Speed"
+          value={speed}
+          onChange={(event) => {
+            const next = Number(event.target.value);
+            replayer.current?.setConfig({ speed: next });
+            setSpeed(next);
+          }}
+        >
+          {SPEEDS.map((value) => (
+            <option key={value} value={value}>
+              {value}×
+            </option>
+          ))}
+        </select>
       </div>
     </section>
   );

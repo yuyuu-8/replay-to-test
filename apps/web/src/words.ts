@@ -1,4 +1,4 @@
-import type { Judgement } from '@rtt/core';
+import { describeTarget, observedValue, picked, type Judgement, type Plan } from '@rtt/core';
 import type { RecordingItem } from './api.ts';
 
 export type Tone = 'good' | 'bad' | 'warn' | 'idle';
@@ -64,4 +64,18 @@ export const SHORTENING: Record<string, string> = {
 export function clock(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+export function problem({ assertion }: Plan): string {
+  const element = describeTarget(picked(assertion.target));
+  switch (assertion.check) {
+    case 'hidden':
+      return `${element} should not be here`;
+    case 'enabled':
+      return `${element} should be ${assertion.expected ? 'enabled' : 'disabled'}`;
+    case 'checked':
+      return `${element} should be ${assertion.expected ? 'checked' : 'unchecked'}`;
+    default:
+      return `Should be “${assertion.expected}”, but it is “${observedValue(assertion)}”`;
+  }
 }

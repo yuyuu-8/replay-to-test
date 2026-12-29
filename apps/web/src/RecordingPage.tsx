@@ -1,10 +1,11 @@
+import { buildPlan } from '@rtt/core';
 import type { eventWithTime } from '@rrweb/types';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError, DEMO, type RecordingDetails } from './api.ts';
 import { Login } from './App.tsx';
-import { Player, type Mark } from './Player.tsx';
+import { currentMark, Player, type Mark } from './Player.tsx';
 import { Report } from './Report.tsx';
-import { clock } from './words.ts';
+import { clock, problem } from './words.ts';
 
 export function RecordingPage({ id }: { id: string }) {
   const [recording, setRecording] = useState<RecordingDetails | null>(null);
@@ -32,20 +33,21 @@ export function RecordingPage({ id }: { id: string }) {
     const { journal, comments, plan } = recording;
     // Steps count from the start of the recording, the replay from its first event.
     const shift = (journal.startedAt ?? events[0]!.timestamp) - events[0]!.timestamp;
-    const kept = new Set(plan.steps.map((step) => step.id));
+    const kept = new Map(plan.steps.map((step) => [step.id, step.title]));
+    const recorded = new Map(journal.steps.map((step) => [step.id, step.at]));
     return [
-      ...journal.steps
-        .filter((step) => kept.has(step.id))
-        .map((step) => ({
-          id: step.id,
-          atMs: step.at + shift,
-          label: plan.steps.find((item) => item.id === step.id)!.title,
-          kind: 'step' as const,
-        })),
+      // The plan before anything was removed from it.
+      ...buildPlan(journal).steps.map((step) => ({
+        id: step.id,
+        atMs: recorded.get(step.id)! + shift,
+        label: kept.get(step.id) ?? step.title,
+        kind: kept.has(step.id) ? ('step' as const) : ('extra' as const),
+      })),
       {
         id: 'problem',
-        atMs: journal.assertedAt + shift,
-        label: 'The problem',
+        // The replay stops a moment before the tester clicks the wrong element.
+        atMs: Math.min(journal.assertedAt + shift, events.at(-1)!.timestamp - events[0]!.timestamp),
+        label: problem(plan),
         kind: 'problem' as const,
       },
       ...comments.map((item) => ({
@@ -66,6 +68,7 @@ export function RecordingPage({ id }: { id: string }) {
     action().then(load, setError);
   };
   const steps = marks.filter((mark) => mark.kind !== 'comment');
+  const now = currentMark(steps, time);
 
   return (
     <>
@@ -94,11 +97,18 @@ export function RecordingPage({ id }: { id: string }) {
             <h2>Steps</h2>
             <ol className="steps">
               {steps.map((mark) => (
-                <li key={mark.id} className={mark.kind}>
+                <li
+                  key={mark.id}
+                  className={mark.kind}
+                  aria-current={mark.id === now?.id ? 'step' : undefined}
+                >
                   <button className="link" onClick={() => setJump({ atMs: mark.atMs })}>
                     {mark.label}
                   </button>
-                  <span className="muted">{clock(mark.atMs)}</span>
+                  <span className="muted">
+                    {clock(mark.atMs)}
+                    {mark.kind === 'extra' && ' · not needed for the bug'}
+                  </span>
                 </li>
               ))}
             </ol>

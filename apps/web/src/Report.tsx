@@ -1,7 +1,6 @@
-import { assertionTitle, observedValue } from '@rtt/core';
 import { useState } from 'react';
 import { api, DEMO, type RecordingDetails, type Run } from './api.ts';
-import { explain, SHORTENING, stageName, summary, verdictName } from './words.ts';
+import { explain, problem, SHORTENING, stageName, summary, verdictName } from './words.ts';
 
 interface Props {
   recording: RecordingDetails;
@@ -51,11 +50,7 @@ function Verdict({ recording, act }: Props) {
       {!busy && judgement && !error && (
         <>
           <p>{explain(judgement)}</p>
-          {judgement.verdict === 'reproduced' && (
-            <p>
-              {assertionTitle(plan.assertion)}, but it was “{observedValue(plan.assertion)}”.
-            </p>
-          )}
+          {judgement.verdict === 'reproduced' && <p>{problem(plan)}.</p>}
           {judgement.detail && <pre className="detail">{judgement.detail}</pre>}
           {confirmed && <p>The same test passes on the fixed version.</p>}
           {!confirmed && lastCheck?.judgement.verdict === 'reproduced' && (
