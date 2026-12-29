@@ -50,7 +50,9 @@ jobs:
         if: failure()
         with:
           name: results-${{ matrix.package }}
-          path: '{apps,packages}/${{ matrix.package }}/test-results'
+          path: |
+            apps/${{ matrix.package }}/test-results
+            packages/${{ matrix.package }}/test-results
           retention-days: 7
 
   isolation:
