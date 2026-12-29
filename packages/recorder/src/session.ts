@@ -72,5 +72,6 @@ export function finishSession(
   details: Pick<Journal, 'title' | 'viewport'> & { assertion: Assertion },
   now: number,
 ): Journal {
-  return { version: 1, ...details, steps: state.steps, assertedAt: now - state.startedAt };
+  const { startedAt, steps } = state;
+  return { version: 1, ...details, startedAt, steps, assertedAt: now - startedAt };
 }

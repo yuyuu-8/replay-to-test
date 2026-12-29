@@ -70,7 +70,9 @@ export async function openDockerSession(allowedOrigins: readonly string[]): Prom
   };
 
   try {
-    await docker('network', 'create', '--internal', label, id);
+    // Without `isolated` the machine itself stays reachable at the network's gateway address.
+    const isolated = '--opt=com.docker.network.bridge.gateway_mode_ipv4=isolated';
+    await docker('network', 'create', '--internal', isolated, label, id);
     await docker(
       ...['run', '-d', `--name=${proxy}`, label, ...LIMITS],
       ...['--user=1000:1000', '--memory=128m', '--pids-limit=64'],
@@ -91,6 +93,9 @@ export async function openDockerSession(allowedOrigins: readonly string[]): Prom
       const user = process.getuid ? `${process.getuid()}:${process.getgid!()}` : '1000:1000';
       const args = [
         ...['run', '--rm', `--name=${name}`, label, ...LIMITS, `--network=${id}`],
+        // Chromium's own sandbox calls chroot, and the seccomp profile lets it through only when
+        // the container has this capability. A user other than root does not get it.
+        '--cap-add=SYS_CHROOT',
         ...[`--user=${user}`, `--security-opt=seccomp=${SECCOMP}`],
         ...['--memory=2g', '--memory-swap=2g', '--cpus=2', '--pids-limit=512', '--shm-size=1g'],
         ...['--tmpfs=/tmp:rw,nosuid,size=512m', '--env=HOME=/tmp'],

@@ -109,6 +109,8 @@ export const journalSchema = z.object({
   version: z.literal(1),
   title: shortText,
   viewport,
+  /** Wall clock time that all `at` values count from. The replay has only wall clock times. */
+  startedAt: z.number().min(0).optional(),
   steps: z.array(journalStepSchema).min(1).max(500),
   assertion: assertionSchema,
   /** When the tester pointed at the wrong element, on the same clock as the steps. */
