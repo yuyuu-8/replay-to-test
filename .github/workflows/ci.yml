@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [demo, runner, extension]
+        package: [demo, demo-angular, runner, extension]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
