@@ -27,6 +27,27 @@ interface MatcherError {
   matcherResult?: { actual?: unknown };
 }
 
+function reporting(matchers: object): object {
+  return new Proxy(matchers, {
+    get(object, name, receiver) {
+      const matcher: unknown = Reflect.get(object, name, receiver);
+      if (name === 'not') return reporting(matcher as object);
+      if (typeof matcher !== 'function') return matcher;
+      return async (...matcherArgs: unknown[]) => {
+        try {
+          return await matcher.apply(object, matcherArgs);
+        } catch (error) {
+          const actual = (error as MatcherError).matcherResult?.actual;
+          if (['string', 'number', 'boolean'].includes(typeof actual)) {
+            test.info().annotations.push({ type: ACTUAL, description: JSON.stringify(actual) });
+          }
+          throw error;
+        }
+      };
+    },
+  });
+}
+
 /**
  * `expect` that also writes down the actual value. Playwright keeps it on the error object only:
  * reporters get a formatted message, and telling "wrong text" from "no such element" by
@@ -34,24 +55,7 @@ interface MatcherError {
  */
 export const expect = new Proxy(baseExpect, {
   apply(target, self, args: Parameters<typeof baseExpect>) {
-    const matchers = Reflect.apply(target, self, args) as object;
-    return new Proxy(matchers, {
-      get(object, name, receiver) {
-        const matcher: unknown = Reflect.get(object, name, receiver);
-        if (typeof matcher !== 'function') return matcher;
-        return async (...matcherArgs: unknown[]) => {
-          try {
-            return await matcher.apply(object, matcherArgs);
-          } catch (error) {
-            const actual = (error as MatcherError).matcherResult?.actual;
-            if (['string', 'number', 'boolean'].includes(typeof actual)) {
-              test.info().annotations.push({ type: ACTUAL, description: JSON.stringify(actual) });
-            }
-            throw error;
-          }
-        };
-      },
-    });
+    return reporting(Reflect.apply(target, self, args) as object);
   },
 }) as typeof baseExpect;
 

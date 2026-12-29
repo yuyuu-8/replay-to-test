@@ -6,6 +6,7 @@ const ORDER: Record<Candidate['by'], number> = {
   label: 2,
   placeholder: 3,
   text: 4,
+  title: 4.2,
   css: 5,
 };
 
@@ -13,10 +14,15 @@ function score(candidate: Candidate): number {
   let result = ORDER[candidate.by];
   // A role without a name says little: "some button".
   if (candidate.by === 'role' && candidate.name === undefined) result += 3.5;
-  if (candidate.within) result += 0.5;
-  if (candidate.within?.nth !== undefined) result += 1;
-  // Not unique, so the test has to rely on the position. Any unique candidate is better.
-  if (candidate.matches > 1) result += 10;
+  const { within } = candidate;
+  if (within && 'css' in within) result += candidate.by === 'css' ? -0.7 : 0.6;
+  else if (within) result += within.nth === undefined ? 0.5 : 1.5;
+  if (candidate.matches > 1) {
+    // "The fourth cell of the row about Tom" is stable, "the fourth button of the page" is not:
+    // any unique candidate is better.
+    const column = candidate.by === 'role' && /cell$/.test(candidate.role) && within?.hasText;
+    result += column ? 0 : 10;
+  }
   return result;
 }
 
@@ -26,6 +32,15 @@ export function pickCandidate(target: Target): number {
     if (score(candidate) < score(target.candidates[best]!)) best = index;
   });
   return best;
+}
+
+function isPlace(candidate: Candidate): boolean {
+  const { within } = candidate;
+  if (within && 'nth' in within && within.nth !== undefined) return true;
+  if (candidate.by === 'role' && candidate.name === undefined) return true;
+  if (candidate.by !== 'css') return false;
+  const last = candidate.value.split(/[\s>]+/).at(-1)!;
+  return last.includes(':nth') || !/^[.#]|-/.test(last);
 }
 
 const normalize = (value: string) => value.replace(/\s+/g, ' ').trim().toLowerCase();
@@ -39,14 +54,18 @@ export function assertionCandidates(assertion: Assertion): Candidate[] {
   if (assertion.check === 'count') {
     return candidates.filter(({ matches, within }) => !within && matches === assertion.observed);
   }
+  // "It should not be here" cannot be said about a place: another row will always be the third.
+  if (assertion.check === 'hidden') return candidates.filter((item) => !isPlace(item));
   if (assertion.check !== 'text') return candidates;
   const observed = normalize(assertion.observed);
   if (!observed) return candidates;
   const depends = (value: string | undefined) =>
     value !== undefined && normalize(value) !== '' && observed.includes(normalize(value));
   return candidates.filter((candidate) => {
-    if (depends(candidate.within?.hasText)) return false;
-    if (candidate.by === 'text') return !depends(candidate.value);
+    const { within } = candidate;
+    // A caption stands next to the element, so it is there whatever the element shows.
+    if (within && !('css' in within) && depends(within.hasText)) return false;
+    if (candidate.by === 'text' || candidate.by === 'title') return !depends(candidate.value);
     if (candidate.by === 'role') return !depends(candidate.name);
     return true;
   });
@@ -68,10 +87,14 @@ export function locatorCode(candidate: Candidate, options: { all?: boolean } = {
   let code = 'page';
   const { within } = candidate;
   if (within) {
-    code += `.getByRole(${literal(within.role)}`;
-    code += within.name === undefined ? ')' : `, { name: ${literal(within.name)}, exact: true })`;
+    if ('css' in within) {
+      code += `.locator(${literal(`css=${within.css}`)})`;
+    } else {
+      code += `.getByRole(${literal(within.role)}`;
+      code += within.name === undefined ? ')' : `, { name: ${literal(within.name)}, exact: true })`;
+    }
     if (within.hasText !== undefined) code += `.filter({ hasText: ${literal(within.hasText)} })`;
-    if (within.nth !== undefined) code += `.nth(${within.nth})`;
+    if ('nth' in within && within.nth !== undefined) code += `.nth(${within.nth})`;
   }
   switch (candidate.by) {
     case 'testId':
@@ -91,6 +114,9 @@ export function locatorCode(candidate: Candidate, options: { all?: boolean } = {
     case 'text':
       code += `.getByText(${literal(candidate.value)}, { exact: true })`;
       break;
+    case 'title':
+      code += `.getByTitle(${literal(candidate.value)}, { exact: true })`;
+      break;
     case 'css':
       code += `.locator(${literal(`css=${candidate.value}`)})`;
       break;
@@ -103,12 +129,17 @@ const quote = (value: string) => `“${value.length > 60 ? `${value.slice(0, 59)
 
 export function describeTarget(candidate: Candidate): string {
   let result: string;
+  const { within } = candidate;
+  if (within && 'css' in within) {
+    // People call a field by its caption. The rest is a selector, which tells them nothing.
+    if (candidate.by === 'css') return quote(within.hasText ?? candidate.value);
+    return describeTarget({ ...candidate, within: undefined });
+  }
   if (candidate.by === 'role') {
     result = candidate.name ? `${candidate.role} ${quote(candidate.name)}` : candidate.role;
   } else {
     result = quote(candidate.value);
   }
-  const { within } = candidate;
   if (within?.hasText) result += ` in ${within.role} ${quote(within.hasText)}`;
   else if (within?.nth !== undefined) result += ` in ${within.role} ${within.nth + 1}`;
   return result;

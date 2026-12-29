@@ -48,8 +48,15 @@ function stepTitle(step: Exclude<JournalStep, { kind: 'navigate' }>): string {
       return `${step.checked ? 'Check' : 'Uncheck'} ${where}`;
     case 'select':
       return `Select in ${where}`;
+    case 'hover':
+      return `Point at ${where}`;
+    case 'scroll':
+      return `Scroll ${where}`;
   }
 }
+
+/** Input masks may move the cursor a moment after the key, so they get the pace of a person. */
+const MASK_DELAY = 50;
 
 function toPlanStep(step: JournalStep): PlanStep {
   if (step.kind === 'navigate') {
@@ -67,7 +74,7 @@ function toPlanStep(step: JournalStep): PlanStep {
         ...base,
         kind: 'fill',
         value: step.value,
-        ...(step.reformatted ? { keyDelay: 0 } : {}),
+        ...(step.reformatted ? { keyDelay: MASK_DELAY } : {}),
       };
     case 'press':
       return { ...base, kind: 'press', key: step.key };
@@ -75,6 +82,10 @@ function toPlanStep(step: JournalStep): PlanStep {
       return { ...base, kind: 'check', checked: step.checked };
     case 'select':
       return { ...base, kind: 'select', option: step.option };
+    case 'hover':
+      return { ...base, kind: 'hover' };
+    case 'scroll':
+      return { ...base, kind: 'scroll', top: step.top };
   }
 }
 
@@ -111,9 +122,25 @@ export function buildPlan(journal: Journal): Plan {
     return true;
   });
 
+  own.forEach((step, index) => {
+    if (step.kind === 'navigate' || own[index - 1]?.kind !== 'scroll') return;
+    const { by, ...rest } = step.target.candidates[pickCandidate(step.target)]!;
+    // Which items such a list keeps in the page depends on how it was scrolled, so "the eighth"
+    // would quietly pick another one.
+    if (by === 'css' && 'value' in rest && rest.value.includes(':nth')) {
+      throw new PlanError(
+        'An item far down a long list can only be found by its text, which strict privacy leaves out',
+      );
+    }
+  });
+
   const candidates = assertionCandidates(journal.assertion);
   if (candidates.length === 0) {
-    throw new PlanError('The checked element can only be found by the wrong text it shows');
+    throw new PlanError(
+      journal.assertion.check === 'hidden'
+        ? 'The checked element can only be found by its place on the page, and something will always be there'
+        : 'The checked element can only be found by the wrong text it shows',
+    );
   }
 
   const steps = simplify(own).map((step) => ({
@@ -121,11 +148,19 @@ export function buildPlan(journal: Journal): Plan {
     ...waitBefore(step, journal),
   }));
 
+  // A calendar opens on the current month, so next month the test would pick another day.
+  const dated = own.some((step) => step.kind === 'click' && step.calendar);
+  const clock =
+    dated && journal.startedAt !== undefined
+      ? { time: journal.startedAt, timezone: journal.timezone }
+      : undefined;
+
   return planSchema.parse({
     version: 1,
     title: journal.title,
     origin,
     viewport: journal.viewport,
+    clock,
     steps,
     assertion: { ...journal.assertion, target: choose({ candidates }) } as PlanAssertion,
   });

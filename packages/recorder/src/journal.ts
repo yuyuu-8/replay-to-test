@@ -1,6 +1,7 @@
 import type { Candidate, JournalStep } from '@rtt/core';
 import { candidatesFor } from './candidates.ts';
 import { actionable, isShown, isTextField, isToggle, squeeze, type TextField } from './dom.ts';
+import { watchHover, watchScroll } from './hover.ts';
 import type { Privacy } from './privacy.ts';
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
@@ -23,6 +24,26 @@ interface Pointed {
   element: Element;
   active: boolean;
   candidates: Candidate[];
+  /** What has to happen before the element can be clicked: pointing at a menu, scrolling a list. */
+  approach: Approach[];
+  calendar: boolean;
+}
+
+type Approach =
+  | { kind: 'hover'; candidates: Candidate[] }
+  | { kind: 'scroll'; candidates: Candidate[]; top: number };
+
+const DAY = /^\d{1,2}$/;
+
+/** A month: at least four weeks of cells with nothing but small numbers in them. */
+function isDay(element: Element): boolean {
+  if (!DAY.test(squeeze(element.textContent))) return false;
+  const month = element.closest('table, [role="grid"]');
+  const cells = [...(month?.querySelectorAll('td, [role="gridcell"]') ?? [])];
+  return (
+    cells.length >= 28 &&
+    cells.every((cell) => cell.textContent?.trim() === '' || DAY.test(squeeze(cell.textContent)))
+  );
 }
 
 interface Typing {
@@ -33,11 +54,29 @@ interface Typing {
   last: number;
   keys: number;
   reformatted: boolean;
+  /** The characters that were pressed, or null when the text got there in another way. */
+  pressed: string | null;
 }
+
+/** What the next key does to the text that is already in the field. */
+type Before = 'replaces' | 'appends' | 'other';
+
+function beforeKey(element: TextField): Before {
+  const { value, selectionStart: from, selectionEnd: to } = element;
+  if (value === '' || (from === 0 && to === value.length)) return 'replaces';
+  return from === value.length && to === value.length ? 'appends' : 'other';
+}
+
+/** `12,500` came out of a mask. It adds the comma itself and may not accept a typed one. */
+const withoutGroups = (value: string) =>
+  /^\D{0,3}\d{1,3}([, ]\d{3})+(\.\d*)?\D{0,3}$/.test(value)
+    ? value.replace(/(?<=\d)[, ](?=\d{3})/g, '')
+    : value;
 
 const MESSAGES =
   '[role="status"], [role="alert"], [aria-live]:not([aria-live="off"]), ' +
-  '[class*="toast" i], [class*="snackbar" i]';
+  '[class*="toast" i], [class*="snackbar" i], ' +
+  '.ant-message-notice, .ant-notification-notice';
 
 /** Remembers the latest message the page has shown: "Saved", "Deal created" and so on. */
 function watchMessages(privacy: Privacy) {
@@ -79,6 +118,7 @@ export function recordJournal({ privacy, sink, ignore }: JournalOptions): () => 
   const clickTargets = new Map<string, Candidate[]>();
   let pointed: Pointed | null = null;
   let typing: Typing | null = null;
+  let before: Before = 'other';
   let lastClick: { id: string; element: Element } | null = null;
   let previousClick: { id: string; element: Element } | null = null;
 
@@ -86,9 +126,26 @@ export function recordJournal({ privacy, sink, ignore }: JournalOptions): () => 
     const start = event.composedPath()[0];
     if (!(start instanceof Element)) return null;
     const { element, active } = actionable(start);
-    return { element, active, candidates: candidatesFor(element, privacy) };
+    const candidates = candidatesFor(element, privacy);
+    const list = scrolling.needed(element);
+    const approach: Approach[] = hover
+      .pathTo(element)
+      .map((trigger) => ({ kind: 'hover', candidates: trigger }));
+    if (list) {
+      const { top } = list;
+      approach.push({ kind: 'scroll', candidates: candidatesFor(list.list, privacy), top });
+    }
+    return { element, active, candidates, approach, calendar: isDay(element) };
   };
 
+  function putApproach(steps: Approach[]) {
+    for (const { candidates, ...step } of steps) {
+      put({ ...step, id: nextId(), target: { candidates } });
+    }
+  }
+
+  const hover = watchHover(privacy);
+  const scrolling = watchScroll();
   const messages = watchMessages(privacy);
   const appeared = new Map<string, Candidate[]>();
 
@@ -100,7 +157,7 @@ export function recordJournal({ privacy, sink, ignore }: JournalOptions): () => 
     sink.put(candidates.length > 0 ? { ...step, appeared: { candidates } } : step);
   }
 
-  function commitClick({ element, active, candidates }: Pointed) {
+  function commitClick({ element, active, candidates, approach, calendar }: Pointed) {
     pointed = null;
     const field = typing;
     typing = null;
@@ -113,11 +170,18 @@ export function recordJournal({ privacy, sink, ignore }: JournalOptions): () => 
       }
     }
     // A toggle and a native select report the outcome through `change`.
+    putApproach(approach);
     if (isToggle(element) || element instanceof HTMLSelectElement) return;
     const id = nextId();
     previousClick = lastClick;
     lastClick = { id, element };
-    put({ id, kind: 'click', target: { candidates } });
+    put({ id, kind: 'click', target: { candidates }, ...(calendar ? { calendar } : {}) });
+  }
+
+  function typedText({ pressed }: Typing, value: string) {
+    // The page shows the masked text later, and strict privacy has to recognise it.
+    privacy.typed(value, false);
+    return pressed ?? withoutGroups(value);
   }
 
   function putFill(state: Typing, value: string) {
@@ -127,14 +191,19 @@ export function recordJournal({ privacy, sink, ignore }: JournalOptions): () => 
       id: state.id,
       kind: 'fill',
       target: { candidates: state.candidates },
-      value: privacy.typed(value, secret),
+      value: privacy.typed(state.reformatted ? typedText(state, value) : value, secret),
       ...(pauses === undefined ? {} : { keyDelay: Math.min(5_000, Math.round(pauses)) }),
       ...(state.reformatted ? { reformatted: true } : {}),
     });
   }
 
   const on: { [K in keyof WindowEventMap]?: (event: WindowEventMap[K]) => void } = {
+    scroll(event) {
+      if (event.target instanceof Element) scrolling.scrolled(event.target);
+    },
+
     pointerdown(event) {
+      hover.pressed();
       pointed = event.button === 0 ? inspect(event) : null;
     },
 
@@ -173,6 +242,11 @@ export function recordJournal({ privacy, sink, ignore }: JournalOptions): () => 
       }
     },
 
+    beforeinput(event) {
+      const element = event.composedPath()[0];
+      before = isTextField(element) ? beforeKey(element) : 'other';
+    },
+
     input(event) {
       const element = event.composedPath()[0];
       if (!isTextField(element)) return;
@@ -186,9 +260,17 @@ export function recordJournal({ privacy, sink, ignore }: JournalOptions): () => 
           last: now,
           keys: 0,
           reformatted: false,
+          pressed: before === 'replaces' ? '' : null,
         };
       }
       const state = typing;
+      const { inputType, data } = event as InputEvent;
+      if (before === 'replaces') state.pressed = '';
+      if (before === 'other' || state.pressed === null) state.pressed = null;
+      else if (inputType === 'insertText' && data) state.pressed += data;
+      else if (inputType === 'deleteContentBackward') state.pressed = state.pressed.slice(0, -1);
+      else state.pressed = null;
+      before = 'other';
       state.last = now;
       state.keys += 1;
       const raw = element.value;
@@ -202,6 +284,7 @@ export function recordJournal({ privacy, sink, ignore }: JournalOptions): () => 
     },
 
     keydown(event) {
+      hover.pressed();
       if (!event.isTrusted || event.isComposing) return;
       const element = event.composedPath()[0];
       if (!(element instanceof Element)) return;
@@ -238,8 +321,19 @@ export function recordJournal({ privacy, sink, ignore }: JournalOptions): () => 
     window.addEventListener(type, listener, { capture: true, passive: true });
     return () => window.removeEventListener(type, listener, { capture: true });
   });
+  // Outside of the loop: over the recorder's own panel the mouse is over nothing.
+  const onMove = (event: PointerEvent) => {
+    const target = event.composedPath()[0];
+    hover.moved(target instanceof Element && !ignore?.(event) ? target : null, event);
+  };
+  window.addEventListener('pointerover', onMove, { capture: true, passive: true });
   return () => {
+    // The problem may be in the very tooltip that is open now.
+    putApproach(hover.current().map((candidates) => ({ kind: 'hover', candidates })));
+    window.removeEventListener('pointerover', onMove, { capture: true });
     messages.stop();
+    hover.stop();
+    scrolling.stop();
     listeners.forEach((stop) => stop());
   };
 }

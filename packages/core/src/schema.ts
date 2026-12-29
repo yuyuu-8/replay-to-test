@@ -4,14 +4,18 @@ const text = z.string().max(2_000);
 const shortText = z.string().min(1).max(300);
 const id = z.string().regex(/^[\w-]{1,40}$/);
 
-const scope = z.object({
-  /** The container the element was found in, picked by a text that identifies it. */
-  role: z.enum(['row', 'listitem', 'dialog', 'region', 'group', 'article', 'form']),
-  hasText: shortText.optional(),
-  name: shortText.optional(),
-  /** Zero-based position, used when the position itself matters ("the first row"). */
-  nth: z.number().int().min(0).optional(),
-});
+/** The container the element was found in, picked by a text that identifies it. */
+const scope = z.union([
+  z.object({
+    role: z.enum(['row', 'listitem', 'dialog', 'region', 'group', 'article', 'form']),
+    hasText: shortText.optional(),
+    name: shortText.optional(),
+    /** Zero-based position, used when the position itself matters ("the first row"). */
+    nth: z.number().int().min(0).optional(),
+  }),
+  /** A block that has no role: a field next to its caption, an open list over the page. */
+  z.object({ css: shortText, hasText: shortText.optional() }),
+]);
 
 const candidateBase = {
   /** How many elements matched when the step was recorded. */
@@ -32,6 +36,7 @@ export const candidateSchema = z.discriminatedUnion('by', [
   z.object({ by: z.literal('label'), value: shortText, ...candidateBase }),
   z.object({ by: z.literal('placeholder'), value: shortText, ...candidateBase }),
   z.object({ by: z.literal('text'), value: shortText, ...candidateBase }),
+  z.object({ by: z.literal('title'), value: shortText, ...candidateBase }),
   z.object({ by: z.literal('css'), value: shortText, ...candidateBase }),
 ]);
 
@@ -56,6 +61,8 @@ const stepBase = {
   appeared: targetSchema.optional(),
 };
 
+const scrollTop = z.number().int().min(0).max(10_000_000);
+
 export const journalStepSchema = z.discriminatedUnion('kind', [
   z.object({
     ...stepBase,
@@ -64,7 +71,13 @@ export const journalStepSchema = z.discriminatedUnion('kind', [
     /** The step that led to the page load; absent when the address was typed by hand. */
     causedBy: id.optional(),
   }),
-  z.object({ ...stepBase, kind: z.literal('click'), target: targetSchema }),
+  z.object({
+    ...stepBase,
+    kind: z.literal('click'),
+    target: targetSchema,
+    /** A day in a calendar: which one it is depends on today's date. */
+    calendar: z.boolean().optional(),
+  }),
   z.object({ ...stepBase, kind: z.literal('dblclick'), target: targetSchema }),
   z.object({
     ...stepBase,
@@ -84,6 +97,10 @@ export const journalStepSchema = z.discriminatedUnion('kind', [
   }),
   z.object({ ...stepBase, kind: z.literal('check'), target: targetSchema, checked: z.boolean() }),
   z.object({ ...stepBase, kind: z.literal('select'), target: targetSchema, option: shortText }),
+  /** Recorded only when something opened because of it: a menu, a tooltip. */
+  z.object({ ...stepBase, kind: z.literal('hover'), target: targetSchema }),
+  /** Recorded only for lists that keep just the visible items in the page. */
+  z.object({ ...stepBase, kind: z.literal('scroll'), target: targetSchema, top: scrollTop }),
 ]);
 
 export const assertionSchema = z.discriminatedUnion('check', [
@@ -97,7 +114,16 @@ export const assertionSchema = z.discriminatedUnion('check', [
   }),
   z.object({ check: z.literal('hidden'), target: targetSchema }),
   z.object({ check: z.literal('enabled'), target: targetSchema, expected: z.boolean() }),
-  z.object({ check: z.literal('checked'), target: targetSchema, expected: z.boolean() }),
+  z.object({
+    check: z.literal('checked'),
+    target: targetSchema,
+    expected: z.boolean(),
+    /** Set for switches that tell their state only by this class. */
+    className: z
+      .string()
+      .regex(/^[\w-]{1,100}$/)
+      .optional(),
+  }),
 ]);
 
 const viewport = z.object({
@@ -105,12 +131,18 @@ const viewport = z.object({
   height: z.number().int().min(200).max(5_000),
 });
 
+const timezone = z
+  .string()
+  .regex(/^[\w+/-]{1,60}$/)
+  .optional();
+
 export const journalSchema = z.object({
   version: z.literal(1),
   title: shortText,
   viewport,
   /** Wall clock time that all `at` values count from. The replay has only wall clock times. */
   startedAt: z.number().min(0).optional(),
+  timezone,
   steps: z.array(journalStepSchema).min(1).max(500),
   assertion: assertionSchema,
   /** When the tester pointed at the wrong element, on the same clock as the steps. */
@@ -151,6 +183,8 @@ export const planStepSchema = z.discriminatedUnion('kind', [
   }),
   z.object({ ...planStepBase, kind: z.literal('check'), target: planTarget, checked: z.boolean() }),
   z.object({ ...planStepBase, kind: z.literal('select'), target: planTarget, option: shortText }),
+  z.object({ ...planStepBase, kind: z.literal('hover'), target: planTarget }),
+  z.object({ ...planStepBase, kind: z.literal('scroll'), target: planTarget, top: scrollTop }),
 ]);
 
 export const planAssertionSchema = z.discriminatedUnion('check', [
@@ -168,6 +202,8 @@ export const planSchema = z
     title: shortText,
     origin: z.url({ protocol: /^https?$/ }),
     viewport,
+    /** The date the page should believe in, for tests that pick a day in a calendar. */
+    clock: z.object({ time: z.number().min(0), timezone }).optional(),
     steps: z.array(planStepSchema).min(1).max(500),
     assertion: planAssertionSchema,
     assertionPause: z.number().int().min(0).max(5_000).optional(),

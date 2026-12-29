@@ -99,7 +99,12 @@ export function judge(plan: Plan, result: RunResult): Judgement {
       ...(assertion.error ? { detail: assertion.error } : {}),
     };
   }
-  const actual = squeeze(assertion.actual);
+  const { className } = plan.assertion as { className?: string };
+  const actual = className
+    ? String(assertion.actual).split(/\s+/).includes(className)
+      ? 'checked'
+      : 'unchecked'
+    : squeeze(assertion.actual);
   const observed = observedValue(plan.assertion);
   // "Still fails" is not enough: another value means another problem.
   if (actual !== observed) {

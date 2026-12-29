@@ -7,12 +7,7 @@ import {
   type PlanStep,
   type TypedValue,
 } from './schema.ts';
-
-/** Made-up text with the same shape as the real one, which never left the tester's page. */
-export function syntheticValue(shape: string): string {
-  let digit = 0;
-  return shape.replace(/9/g, () => String((++digit % 9) + 1));
-}
+import { syntheticValue } from './synthetic.ts';
 
 const typed = (value: TypedValue) =>
   literal('text' in value ? value.text : syntheticValue(value.shape));
@@ -30,6 +25,8 @@ function action(step: PlanStep): string {
       const options = step.keyDelay > 0 ? `, { delay: ${step.keyDelay} }` : '';
       return [
         `const field = ${locator};`,
+        // A window takes the focus once it has opened, and the rest of the keys would be lost.
+        `await field.click({ trial: true });`,
         `await field.clear();`,
         `await field.pressSequentially(${typed(step.value)}${options});`,
       ].join('\n    ');
@@ -40,6 +37,10 @@ function action(step: PlanStep): string {
       return `await ${locator}.setChecked(${step.checked});`;
     case 'select':
       return `await ${locator}.selectOption({ label: ${literal(step.option)} });`;
+    case 'hover':
+      return `await ${locator}.hover();`;
+    case 'scroll':
+      return `await ${locator}.evaluate((list) => list.scrollTo(0, ${step.top}));`;
   }
 }
 
@@ -58,6 +59,9 @@ function check(assertion: PlanAssertion): string {
     case 'enabled':
       return `${target}.${assertion.expected ? 'toBeEnabled' : 'toBeDisabled'}();`;
     case 'checked':
+      if (assertion.className) {
+        return `${target}${assertion.expected ? '' : '.not'}.toContainClass(${literal(assertion.className)});`;
+      }
       return `${target}.toBeChecked({ checked: ${assertion.expected} });`;
   }
 }
@@ -78,6 +82,9 @@ function mirror(assertion: PlanAssertion): string {
     case 'enabled':
       return `${target}.${assertion.expected ? 'toBeDisabled' : 'toBeEnabled'}(options)`;
     case 'checked':
+      if (assertion.className) {
+        return `${target}${assertion.expected ? '.not' : ''}.toContainClass(${literal(assertion.className)}, options)`;
+      }
       return `${target}.toBeChecked({ checked: ${!assertion.expected}, ...options })`;
   }
 }
@@ -125,12 +132,21 @@ export function compilePlan(
       `  await test.step(${literal(step.title)}, async () => {\n${before(step)}    ${action(step)}\n  });${watch ? `\n  await watch((options) => ${mirror(plan.assertion)});` : ''}`,
   );
   const { width, height } = plan.viewport;
+  const { clock } = plan;
+  const use = [
+    `viewport: { width: ${width}, height: ${height} }`,
+    ...(clock?.timezone ? [`timezoneId: ${literal(clock.timezone)}`] : []),
+  ];
+  const today = clock
+    ? `  // The day picked in the calendar depends on the current date.
+  await page.clock.install({ time: ${literal(new Date(clock.time).toISOString())} });\n\n`
+    : '';
   return `import { expect, test${watch ? ', watch' : ''} } from ${literal(from)};
 
-test.use({ viewport: { width: ${width}, height: ${height} } });
+test.use({ ${use.join(', ')} });
 
 test(${literal(plan.title)}, async ({ page }) => {
-${steps.join('\n\n')}
+${today}${steps.join('\n\n')}
 
   await test.step(${literal(assertionTitle(plan.assertion).slice(0, 300))}, async () => {
 ${pauseCode(plan.assertionPause)}    ${check(plan.assertion)}

@@ -16,8 +16,9 @@ test('The amount is not updated', async ({ page }) => {
 
   await test.step('Fill in “Amount”', async () => {
     const field = page.getByLabel('Amount', { exact: true });
+    await field.click({ trial: true });
     await field.clear();
-    await field.pressSequentially('47,000');
+    await field.pressSequentially('47,000', { delay: 50 });
   });
 
   await test.step('Click button “Save”', async () => {

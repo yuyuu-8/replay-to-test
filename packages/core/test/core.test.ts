@@ -250,3 +250,63 @@ describe('judge', () => {
     expect(combine([judge(plan, result()), passed]).verdict).toBe('flaky');
   });
 });
+
+describe('pages without roles and labels', () => {
+  const css = (value: string, patch: Partial<Candidate> = {}) =>
+    ({ by: 'css', value, ...one, ...patch }) as Candidate;
+  const price = css('input', { within: { css: '.field', hasText: 'Price' } });
+
+  it('finds a field by the text next to it', () => {
+    const target = { candidates: [css('.ant-input'), price] };
+    const recorded = journal();
+    recorded.steps[1] = { id: 's2', at: 900, kind: 'click', target };
+    const plan = buildPlan(recorded);
+    expect(plan.steps[1]!.title).toBe('Click “Price”');
+    expect(compilePlan(plan)).toContain(
+      "page.locator('css=.field').filter({ hasText: 'Price' }).locator('css=input').click()",
+    );
+  });
+
+  it('refuses to check that a place is empty', () => {
+    const hidden = (...candidates: Candidate[]) =>
+      buildPlan(journal({ assertion: { check: 'hidden', target: { candidates } } }));
+    expect(() => hidden(css('table > tr:nth-of-type(3)'), css('tbody td'))).toThrow(/place/);
+    expect(hidden(css('tr:nth-of-type(3)'), css('.hint')).assertion.target.candidates).toEqual([
+      css('.hint'),
+    ]);
+  });
+
+  it('refuses to pick an item of a long list by its number', () => {
+    const recorded = journal();
+    const list = { candidates: [css('.list')] };
+    const item = { candidates: [css('.list > li:nth-of-type(8)')] };
+    recorded.steps.push(
+      { id: 's6', at: 3100, kind: 'scroll', target: list, top: 560 },
+      { id: 's7', at: 3200, kind: 'click', target: item },
+    );
+    expect(() => buildPlan(recorded)).toThrow(/long list/);
+  });
+
+  it('sets the date only for tests that use a calendar', () => {
+    const recorded = journal({ startedAt: Date.UTC(2026, 2, 10), timezone: 'Europe/Minsk' });
+    expect(compilePlan(buildPlan(recorded))).not.toContain('clock');
+    recorded.steps[1] = { ...recorded.steps[1]!, calendar: true } as Journal['steps'][number];
+    const code = compilePlan(buildPlan(recorded));
+    expect(code).toContain("page.clock.install({ time: '2026-03-10T00:00:00.000Z' })");
+    expect(code).toContain("timezoneId: 'Europe/Minsk'");
+  });
+
+  it('reads the state of a switch from its class', () => {
+    const target = { candidates: [css('.ant-switch')] };
+    const className = 'ant-switch-checked';
+    const plan = buildPlan(
+      journal({ assertion: { check: 'checked', target, expected: true, className } }),
+    );
+    const steps = plan.steps.map(({ id }) => ({ id, passed: true, durationMs: 1 }));
+    const seen = (actual: string) =>
+      judge(plan, { steps, assertion: { passed: false, durationMs: 1, actual } }).verdict;
+    expect(compilePlan(plan)).toContain(".toContainClass('ant-switch-checked')");
+    expect(seen('ant-switch')).toBe('reproduced');
+    expect(seen('ant-switch ant-switch-checked')).toBe('broken');
+  });
+});

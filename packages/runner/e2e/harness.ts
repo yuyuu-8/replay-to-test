@@ -1,12 +1,15 @@
 // Runs inside the page in place of the extension's content script.
+import type { Assertion } from '@rtt/core';
 import {
   describePage,
   observe,
   Privacy,
   recordJournal,
+  toAssertion,
+  type Expectation,
   type NewStep,
-  type Observation,
   type PageOpened,
+  type PrivacyMode,
 } from '@rtt/recorder';
 
 declare global {
@@ -14,16 +17,19 @@ declare global {
     rttPut(step: NewStep): void;
     rttRemove(id: string): void;
     rttPage(page: PageOpened): void;
-    rttObserve(element: Element): Observation;
+    rttAssert(element: Element, expectation: Expectation, row?: 'position'): Assertion;
+    rttStop(): void;
+    rttPrivacy?: PrivacyMode;
   }
 }
 
 if (window === window.top) {
-  const privacy = new Privacy('open');
+  const privacy = new Privacy(window.rttPrivacy ?? 'open');
   window.rttPage(describePage(location.href));
-  recordJournal({
+  window.rttStop = recordJournal({
     privacy,
     sink: { put: (step) => window.rttPut(step), remove: (id) => window.rttRemove(id) },
   });
-  window.rttObserve = (element) => observe(element, privacy);
+  window.rttAssert = (element, expectation, row) =>
+    toAssertion(observe(element, privacy), expectation, row, privacy);
 }

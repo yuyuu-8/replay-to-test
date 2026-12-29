@@ -69,7 +69,7 @@ export function pageOpened(state: SessionState, page: PageOpened, now: number): 
 
 export function finishSession(
   state: SessionState,
-  details: Pick<Journal, 'title' | 'viewport'> & { assertion: Assertion },
+  details: Pick<Journal, 'title' | 'viewport' | 'timezone'> & { assertion: Assertion },
   now: number,
 ): Journal {
   const { startedAt, steps } = state;
