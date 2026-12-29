@@ -1,0 +1,14 @@
+node_modules
+dist
+coverage
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+test-results
+playwright-report
+.output
+.wxt
+# Recordings, traces and screenshots may hold personal data.
+.data

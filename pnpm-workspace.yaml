@@ -1,0 +1,7 @@
+packages:
+  - apps/*
+  - packages/*
+
+# pnpm blocks dependency install scripts unless listed here; CI fails on any it had to skip.
+allowBuilds:
+  esbuild: true
