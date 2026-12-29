@@ -1,0 +1,24 @@
+{
+  "name": "@rtt/runner",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@playwright/test": "1.66.1",
+    "@rtt/core": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@rtt/demo": "workspace:*",
+    "@rtt/recorder": "workspace:*",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2"
+  }
+}
