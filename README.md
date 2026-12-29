@@ -2,6 +2,8 @@
 
 Record a bug in the browser and get a Playwright test that reproduces it.
 
+**[Live demo](https://yuyuu-8.github.io/replay-to-test/)** with three saved recordings and their reports. Tests are not run there.
+
 1. A Chrome extension records what you do. You point at the wrong element and say what you expected.
 2. The server turns the recording into a test and runs it in Docker.
 3. The report says whether the test really shows the bug, removes the steps it does not need, and later checks that the bug is fixed.
