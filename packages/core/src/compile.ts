@@ -85,6 +85,13 @@ export interface CompileOptions {
 
 const pauseCode = (ms: number | undefined) => (ms ? `    await page.waitForTimeout(${ms});\n` : '');
 
+function before(step: PlanStep): string {
+  const wait = step.waitFor
+    ? `    await expect(${locatorCode(picked(step.waitFor))}).toBeVisible();\n`
+    : '';
+  return wait + pauseCode(step.pause);
+}
+
 /** Every string from the recording goes through `literal`, so the output cannot run foreign code. */
 export function compilePlan(
   input: Plan,
@@ -93,7 +100,7 @@ export function compilePlan(
   const plan = planSchema.parse(input);
   const steps = plan.steps.map(
     (step) =>
-      `  await test.step(${literal(step.title)}, async () => {\n${pauseCode(step.pause)}    ${action(step)}\n  });`,
+      `  await test.step(${literal(step.title)}, async () => {\n${before(step)}    ${action(step)}\n  });`,
   );
   const { width, height } = plan.viewport;
   return `import { expect, test } from ${literal(from)};

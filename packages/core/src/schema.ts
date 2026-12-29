@@ -52,6 +52,8 @@ const stepBase = {
   id,
   /** Milliseconds since the start of the recording. */
   at: z.number().min(0),
+  /** A message ("Saved") that showed up after the previous step and was there before this one. */
+  appeared: targetSchema.optional(),
 };
 
 export const journalStepSchema = z.discriminatedUnion('kind', [
@@ -123,6 +125,8 @@ const planStepBase = {
   title: shortText,
   /** Wait before the step, only in plans that repeat the tester's own timing. */
   pause: z.number().int().min(0).max(5_000).optional(),
+  /** Has to be on the page before the step: leaving earlier would cancel what is in progress. */
+  waitFor: planTarget.optional(),
 };
 
 export const planStepSchema = z.discriminatedUnion('kind', [
@@ -174,7 +178,11 @@ export const planSchema = z
   .refine(
     (plan) =>
       [plan.assertion, ...plan.steps].every(
-        (item) => !('target' in item) || item.target.pick < item.target.candidates.length,
+        (item) =>
+          (!('target' in item) || item.target.pick < item.target.candidates.length) &&
+          (!('waitFor' in item) ||
+            !item.waitFor ||
+            item.waitFor.pick < item.waitFor.candidates.length),
       ),
     'A step points at a locator that does not exist',
   );

@@ -133,6 +133,35 @@ describe('buildPlan', () => {
   });
 });
 
+describe('leaving the page', () => {
+  const leave = (appeared?: Candidate[]) => {
+    const steps: Journal['steps'] = [
+      ...journal().steps,
+      {
+        id: 's6',
+        at: 3800,
+        kind: 'click',
+        target: { candidates: [button('Deals')] },
+        ...(appeared ? { appeared: { candidates: appeared } } : {}),
+      },
+      { id: 's7', at: 3900, kind: 'navigate', url: 'http://localhost:4310/', causedBy: 's6' },
+    ];
+    return buildPlan(journal({ steps }));
+  };
+
+  it('waits for the message the tester saw', () => {
+    const plan = leave([{ by: 'text', value: 'Saved', ...one }]);
+    expect(plan.steps.at(-1)?.pause).toBeUndefined();
+    expect(compilePlan(plan)).toContain(
+      "await expect(page.getByText('Saved', { exact: true })).toBeVisible();",
+    );
+  });
+
+  it('keeps a pause when there was no message', () => {
+    expect(leave().steps.at(-1)?.pause).toBe(800);
+  });
+});
+
 describe('withRecordedTiming', () => {
   it('adds pauses and typing speed', () => {
     const plan = withRecordedTiming(buildPlan(journal()), journal());

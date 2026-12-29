@@ -78,6 +78,23 @@ function toPlanStep(step: JournalStep): PlanStep {
   }
 }
 
+const LEAVE_PAUSE = 1_500;
+
+/**
+ * A person sees "Saved" and only then leaves the page. A test is faster and would cancel the
+ * request, so it would stay red even after the bug is fixed.
+ */
+function waitBefore(step: JournalStep, journal: Journal): Pick<PlanStep, 'waitFor' | 'pause'> {
+  const index = journal.steps.indexOf(step);
+  const previous = journal.steps[index - 1];
+  const leaves =
+    step.kind === 'navigate' ||
+    journal.steps.some((other) => other.kind === 'navigate' && other.causedBy === step.id);
+  if (!leaves || !previous || previous.kind === 'navigate') return {};
+  if (step.appeared) return { waitFor: choose(step.appeared) };
+  return { pause: Math.min(LEAVE_PAUSE, Math.round(step.at - previous.at)) };
+}
+
 export class PlanError extends Error {}
 
 export function buildPlan(journal: Journal): Plan {
@@ -99,12 +116,17 @@ export function buildPlan(journal: Journal): Plan {
     throw new PlanError('The checked element can only be found by the wrong text it shows');
   }
 
+  const steps = simplify(own).map((step) => ({
+    ...toPlanStep(step),
+    ...waitBefore(step, journal),
+  }));
+
   return planSchema.parse({
     version: 1,
     title: journal.title,
     origin,
     viewport: journal.viewport,
-    steps: simplify(own).map(toPlanStep),
+    steps,
     assertion: { ...journal.assertion, target: choose({ candidates }) } as PlanAssertion,
   });
 }
@@ -123,7 +145,7 @@ export function withRecordedTiming(plan: Plan, journal: Journal): Plan {
     if (!source) return step;
     const pause = previous === null ? 0 : Math.min(MAX_PAUSE, Math.round(source.at - previous));
     previous = source.at;
-    const timed = pause > 100 ? { ...step, pause } : step;
+    const timed = pause > 100 ? { ...step, pause: Math.max(pause, step.pause ?? 0) } : step;
     if (timed.kind !== 'fill' || source.kind !== 'fill') return timed;
     return { ...timed, keyDelay: Math.min(1_000, Math.round(source.keyDelay ?? 50)) };
   });

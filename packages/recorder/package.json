@@ -1,0 +1,24 @@
+{
+  "name": "@rtt/recorder",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@rrweb/record": "^2.4.2",
+    "@rrweb/types": "^2.4.2",
+    "@rtt/core": "workspace:*",
+    "dom-accessibility-api": "^0.7.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2"
+  }
+}
