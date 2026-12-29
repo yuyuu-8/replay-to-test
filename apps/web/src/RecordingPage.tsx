@@ -1,6 +1,6 @@
 import type { eventWithTime } from '@rrweb/types';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, ApiError, type RecordingDetails } from './api.ts';
+import { api, ApiError, DEMO, type RecordingDetails } from './api.ts';
 import { Login } from './App.tsx';
 import { Player, type Mark } from './Player.tsx';
 import { Report } from './Report.tsx';
@@ -19,6 +19,7 @@ export function RecordingPage({ id }: { id: string }) {
   useEffect(() => {
     void load();
     api.events(id).then(setEvents, setError);
+    if (DEMO) return;
     const stream = new EventSource(`/api/recordings/${id}/changes`);
     stream.onmessage = () => void load();
     // After a lost connection something may have changed unnoticed.
@@ -70,14 +71,16 @@ export function RecordingPage({ id }: { id: string }) {
     <>
       <div className="heading">
         <h1>{recording.title}</h1>
-        <button
-          onClick={() => {
-            if (!confirm('Delete the recording, its test and all runs?')) return;
-            api.delete(id).then(() => location.assign('/'), setError);
-          }}
-        >
-          Delete
-        </button>
+        {!DEMO && (
+          <button
+            onClick={() => {
+              if (!confirm('Delete the recording, its test and all runs?')) return;
+              api.delete(id).then(() => location.assign('/'), setError);
+            }}
+          >
+            Delete
+          </button>
+        )}
       </div>
       {error && (
         <p className="error" role="alert">
@@ -109,34 +112,38 @@ export function RecordingPage({ id }: { id: string }) {
                     {clock(item.atMs)}
                   </button>
                   <span>{item.body}</span>
-                  <button
-                    className="link"
-                    aria-label={`Delete comment “${item.body}”`}
-                    onClick={() => act(() => api.deleteComment(id, item.id))}
-                  >
-                    Delete
-                  </button>
+                  {!DEMO && (
+                    <button
+                      className="link"
+                      aria-label={`Delete comment “${item.body}”`}
+                      onClick={() => act(() => api.deleteComment(id, item.id))}
+                    >
+                      Delete
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
-            <form
-              className="actions"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (!comment.trim()) return;
-                act(() => api.comment(id, Math.round(time), comment));
-                setComment('');
-              }}
-            >
-              <input
-                aria-label={`Comment at ${clock(time)}`}
-                placeholder={`Comment at ${clock(time)}`}
-                value={comment}
-                maxLength={2000}
-                onChange={(event) => setComment(event.target.value)}
-              />
-              <button>Add</button>
-            </form>
+            {!DEMO && (
+              <form
+                className="actions"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!comment.trim()) return;
+                  act(() => api.comment(id, Math.round(time), comment));
+                  setComment('');
+                }}
+              >
+                <input
+                  aria-label={`Comment at ${clock(time)}`}
+                  placeholder={`Comment at ${clock(time)}`}
+                  value={comment}
+                  maxLength={2000}
+                  onChange={(event) => setComment(event.target.value)}
+                />
+                <button>Add</button>
+              </form>
+            )}
           </section>
         </div>
         <Report key={recording.fixedUrl} recording={recording} act={act} />

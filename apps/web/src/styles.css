@@ -48,6 +48,13 @@ a {
   background: #17233f;
   padding: 12px 24px;
 }
+.topbar {
+  display: flex;
+  gap: 20px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  color: #c3cce0;
+}
 .topbar a {
   color: #fff;
   font-weight: 600;
@@ -332,4 +339,13 @@ td {
 th.number,
 td.number {
   text-align: right;
+}
+
+/* Comments sit above the track, steps below it: both can be at the same moment. */
+.timeline {
+  padding-top: 18px;
+}
+.mark.comment {
+  bottom: auto;
+  top: 0;
 }

@@ -1,6 +1,6 @@
 import { assertionTitle, observedValue } from '@rtt/core';
 import { useState } from 'react';
-import { api, type RecordingDetails, type Run } from './api.ts';
+import { api, DEMO, type RecordingDetails, type Run } from './api.ts';
 import { explain, SHORTENING, stageName, summary, verdictName } from './words.ts';
 
 interface Props {
@@ -67,7 +67,7 @@ function Verdict({ recording, act }: Props) {
           )}
         </>
       )}
-      {!busy && status !== 'waiting' && (
+      {!DEMO && !busy && status !== 'waiting' && (
         <div className="stack">
           <label>
             Address of a version without the bug, if there is one
@@ -129,7 +129,7 @@ function RunRow({ run }: { run: Run }) {
       <td className="number">{run.plan.steps.length}</td>
       <td className="number">{(run.durationMs / 1000).toFixed(1)} s</td>
       <td>
-        {run.hasFiles && (
+        {!DEMO && run.hasFiles && (
           <a href={`/api/runs/${run.id}/trace.zip`} download={`trace-${run.id}.zip`}>
             Trace
           </a>
@@ -160,10 +160,12 @@ function Runs({ runs }: { runs: Run[] }) {
           ))}
         </tbody>
       </table>
-      <p className="muted">
-        A trace shows every step with screenshots. Open it at trace.playwright.dev or with “npx
-        playwright show-trace”. It holds everything that was on the page.
-      </p>
+      {!DEMO && (
+        <p className="muted">
+          A trace shows every step with screenshots. Open it at trace.playwright.dev or with “npx
+          playwright show-trace”. It holds everything that was on the page.
+        </p>
+      )}
     </details>
   );
 }

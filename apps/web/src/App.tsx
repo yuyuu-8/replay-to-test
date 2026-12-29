@@ -1,14 +1,16 @@
+import { currentRecording, DEMO, linkTo } from './api.ts';
 import { ListPage } from './ListPage.tsx';
 import { RecordingPage } from './RecordingPage.tsx';
 
 export function App() {
-  const [, section, id] = location.pathname.split('/');
+  const id = currentRecording();
   return (
     <>
       <header className="topbar">
-        <a href="/">Replay to Test</a>
+        <a href={linkTo()}>Replay to Test</a>
+        {DEMO && <span>Demo with saved recordings: tests are not run here</span>}
       </header>
-      <main>{section === 'recordings' && id ? <RecordingPage id={id} /> : <ListPage />}</main>
+      <main>{id ? <RecordingPage id={id} /> : <ListPage />}</main>
     </>
   );
 }

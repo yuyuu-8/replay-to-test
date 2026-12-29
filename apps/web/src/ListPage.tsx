@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, ApiError, type RecordingItem } from './api.ts';
+import { api, ApiError, linkTo, type RecordingItem } from './api.ts';
 import { Login } from './App.tsx';
 import { clock, summary } from './words.ts';
 
@@ -33,7 +33,7 @@ export function ListPage() {
           const { text, tone } = summary(item);
           return (
             <li key={item.id}>
-              <a href={`/recordings/${item.id}`}>
+              <a href={linkTo(item.id)}>
                 <span className="title">{item.title}</span>
                 <span className={`badge ${tone}`}>{text}</span>
                 <span className="muted">
