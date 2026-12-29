@@ -16,7 +16,14 @@ const row = (page: Page, name: string) => page.getByRole('row').filter({ hasText
 const cell = (page: Page, name: string, column: number) =>
   row(page, name).getByRole('cell').nth(column);
 
-const settled = (page: Page) => expect(page.locator('.ant-spin-spinning')).toHaveCount(0);
+async function settled(page: Page) {
+  // The spinner is drawn a few frames after the click. Without a wait "no spinner" is true at once.
+  await page.evaluate(async () => {
+    for (let frame = 0; frame < 5; frame += 1) await new Promise(requestAnimationFrame);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  });
+  await expect(page.locator('.ant-spin-spinning')).toHaveCount(0);
+}
 
 async function edit(page: Page, name: string) {
   await row(page, name).getByText('Edit').click();
