@@ -39,9 +39,11 @@ The demo CRM has ten bugs that can be switched on and off. Each was recorded aft
 - Without a fixed version 7 of 10 tests were shortened. For the other 3 the tool said that it cannot tell.
 - With a fixed version all 10 were shortened, for example from 11 steps to 4.
 
-A language model (gpt-oss-120b) was measured separately. It made the final tests no shorter: runs find the same steps without it. It saved a few runs on 2 bugs of 10 and made no real difference on the others, so it stays optional.
+A language model (gpt-oss-120b) was measured separately. It made the final tests no shorter: runs find the same steps without it. It saved a few runs on 2 bugs of 10 and made no real difference on the others, so it stays optional. Where runs cannot tell whether a step matters, the report quotes the model's opinion and says that it is not proven.
 
-The tables are in [docs/bench.md](docs/bench.md). These are bugs of our own demo, not a sample of real ones.
+A second demo is an Angular page made of ng-zorro and PrimeNG parts, with twelve bugs: hover menus and tooltips, long virtual lists, input masks, a calendar, fields without labels. The first try got 4 of the first 11 right. Now all 12 tests are red with the bug and green without it. In strict mode 7 of 12 work, 3 recordings are refused with a reason, and 2 cannot work, because the page computes what it shows from the typed number.
+
+The tables of the first demo are in [docs/bench.md](docs/bench.md). These are bugs of our own demo, not a sample of real ones.
 
 ## Try it
 
@@ -58,6 +60,7 @@ pnpm demo           # in another terminal: the demo CRM on http://localhost:4310
 1. Open `chrome://extensions`, turn on the developer mode, click "Load unpacked" and choose `apps/extension/.output/chrome-mv3`.
 2. In the extension's popup open "Server" and paste the access key.
 3. Open a page with a bug, for example <http://localhost:4310/?bugs=chip-stays>, and start recording. All bugs are listed in [bugs.ts](apps/demo/src/bugs.ts).
+4. To point at a tooltip or a menu that closes when the mouse leaves, press Alt+Shift+M instead of the button.
 
 The site has to listen on `127.0.0.1` or `0.0.0.0`: a container cannot reach `::1`.
 
@@ -74,7 +77,7 @@ Traces hold everything that was on the page during a run, also in strict mode.
 
 ## Limits
 
-One tab and one site per recording. No iframes, file uploads, drag and drop, hover menus or rich text editors yet. In strict mode a check of a text keeps that text, and digits in addresses are replaced, so such a test may need a manual edit.
+One tab and one site per recording. No iframes, file uploads, drag and drop or rich text editors yet. Menus that open under the mouse are recorded only if the page adds them at that moment; menus that are always there and shown by CSS are not. An option far down a long list needs the open mode. In strict mode a check of a text keeps that text, and digits in addresses are replaced, so such a test may need a manual edit.
 
 ## How it is built
 
@@ -88,10 +91,11 @@ One tab and one site per recording. No iframes, file uploads, drag and drop, hov
 | `apps/server`       | Fastify, Postgres or embedded PGlite, pg-boss queue                 |
 | `apps/web`          | React: replay with a timeline, comments, report                     |
 | `apps/demo`         | The CRM with ten bugs                                               |
+| `apps/demo-angular` | The ng-zorro and PrimeNG page with twelve bugs, port 4320           |
 
 ```sh
 pnpm test                                     # unit and server tests
-pnpm --filter @rtt/runner e2e                 # record → test → verdict on all ten bugs
+pnpm --filter @rtt/runner e2e                 # record → test → verdict on both demos
 RTT_DOCKER=1 pnpm --filter @rtt/extension e2e # the extension and the whole journey
 pnpm bench                                    # updates docs/bench.md
 ```

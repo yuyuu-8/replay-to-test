@@ -22,15 +22,15 @@
 | Баг                | Шагов в записи | Шагов в тесте | Прогонов | Итог      | Зелёный без бага |
 | ------------------ | -------------- | ------------- | -------- | --------- | ---------------- |
 | chip-stays         | 11             | 4             | 16       | shortened | да               |
-| double-create      | 14             | 7             | 31       | shortened | да               |
+| double-create      | 14             | 7             | 32       | shortened | да               |
 | draft-kept         | 12             | 5             | 22       | shortened | да               |
 | page-not-reset     | 12             | 4             | 17       | shortened | да               |
 | row-not-refreshed  | 11             | 4             | 17       | shortened | да               |
 | save-stuck         | 15             | 10            | 31       | shortened | да               |
 | selection-kept     | 11             | 4             | 16       | shortened | да               |
-| settings-not-saved | 13             | 6             | 29       | shortened | да               |
-| sort-as-text       | 9              | 2             | 10       | shortened | да               |
-| stale-search       | 9              | 2             | 11       | shortened | да               |
+| settings-not-saved | 13             | 6             | 33       | shortened | да               |
+| sort-as-text       | 9              | 2             | 12       | shortened | да               |
+| stale-search       | 9              | 4             | 15       | shortened | да               |
 
 ## Помогает языковая модель (openai/gpt-oss-120b), исправленной версии нет
 
