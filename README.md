@@ -35,6 +35,8 @@ The demo CRM has ten bugs that can be switched on and off. Each was recorded aft
 - Without a fixed version 7 of 10 tests were shortened. For the other 3 the tool said that it cannot tell.
 - With a fixed version all 10 were shortened, for example from 11 steps to 4.
 
+A language model (gpt-oss-120b) was measured separately. It made the final tests no shorter: runs find the same steps without it. It saved a few runs on 2 bugs of 10 and made no real difference on the others, so it stays optional.
+
 The tables are in [docs/bench.md](docs/bench.md). These are bugs of our own demo, not a sample of real ones.
 
 ## Try it
