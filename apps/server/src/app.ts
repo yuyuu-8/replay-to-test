@@ -59,7 +59,11 @@ class NotFound extends Error {}
 
 export function createApp(options: AppOptions): FastifyInstance {
   const { recordings, files, queue, key, changes, webRoot } = options;
-  const app = Fastify({ bodyLimit: MAX_UPLOAD });
+  const app = Fastify({
+    bodyLimit: MAX_UPLOAD,
+    // An open recording page keeps its stream forever and would not let the server stop.
+    forceCloseConnections: true,
+  });
 
   protect(app, key, options.hosts ?? ['localhost', '127.0.0.1']);
 
@@ -96,7 +100,7 @@ export function createApp(options: AppOptions): FastifyInstance {
       const packed = request.headers['content-encoding'] === 'gzip';
       try {
         const raw = packed
-          ? await promisify(gunzip)(body, { maxOutputLength: MAX_UNPACKED })
+          ? await promisify(gunzip)(body, { maxOutputLength: MAX_UNPACKED, chunkSize: MB })
           : body;
         return JSON.parse(raw.toString()) as unknown;
       } catch {

@@ -62,12 +62,22 @@ const openRunner = vi.fn<OpenRunner>(async () => ({
 
 beforeAll(async () => {
   directory = await mkdtemp(join(tmpdir(), 'rtt-'));
-  db = await openDb(undefined);
+  // The embedded database by default, a real server when there is one, as in CI.
+  const databaseUrl = process.env.TEST_DATABASE_URL;
+  db = await openDb(databaseUrl);
   const recordings = new Recordings(db);
   const files = diskStore(directory);
   const changes = new EventEmitter();
   const changed = (id: string) => changes.emit('changed', id);
-  queue = await startQueue({ db, recordings, files, openRunner, changed, parallel: 1 });
+  queue = await startQueue({
+    db,
+    ...(databaseUrl ? { databaseUrl } : {}),
+    recordings,
+    files,
+    openRunner,
+    changed,
+    parallel: 1,
+  });
   app = createApp({ recordings, files, queue, key: KEY, changes });
 });
 
@@ -203,6 +213,26 @@ describe('processing', () => {
     expect(comments).toMatchObject([{ atMs: 700, body: 'Here' }]);
     expect((await api('DELETE', `/api/recordings/${id}`)).statusCode).toBe(204);
     expect((await api('GET', `/api/recordings/${id}`)).statusCode).toBe(404);
+  });
+});
+
+describe('stopping', () => {
+  it('does not wait for open pages', async () => {
+    const id = await upload();
+    const own = createApp({
+      recordings: new Recordings(db),
+      files: diskStore(directory),
+      queue,
+      key: KEY,
+      changes: new EventEmitter(),
+    });
+    const address = await own.listen({ port: 0, host: '127.0.0.1' });
+    const stream = await fetch(`${address}/api/recordings/${id}/changes`, { headers: bearer });
+    expect(stream.status).toBe(200);
+    const started = Date.now();
+    await own.close();
+    expect(Date.now() - started).toBeLessThan(2_000);
+    await stream.body?.cancel().catch(() => undefined);
   });
 });
 
