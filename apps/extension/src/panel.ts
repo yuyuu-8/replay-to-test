@@ -170,7 +170,7 @@ export function mountPanel({ privacy, startedAt, onMark, onFinish, onCancel }: P
     const sorted = element
       .closest('table, [role="table"], [role="grid"]')
       ?.querySelector('[aria-sort="ascending"], [aria-sort="descending"]');
-    row.value = sorted || !byText ? 'position' : 'content';
+    row.value = sorted ? 'position' : 'content';
     const rowField = el('label', { className: 'field' }, 'Which row is this?', row);
 
     const title = el('input', { type: 'text', required: true, maxLength: 300 });
