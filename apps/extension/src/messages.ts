@@ -12,6 +12,8 @@ export interface ActiveRecording {
 export interface Finish {
   title: string;
   assertion: Assertion;
+  /** Wall clock time when the tester clicked the wrong element. */
+  pickedAt: number;
   viewport: { width: number; height: number };
 }
 

@@ -9,7 +9,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "e2e": "playwright test",
-    "bench": "RTT_BENCH=${RTT_BENCH:-1} playwright test bench --workers=5"
+    "bench": "RTT_BENCH=${RTT_BENCH:-1} playwright test bench --workers=10"
   },
   "dependencies": {
     "@playwright/test": "1.66.1",

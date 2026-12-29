@@ -8,7 +8,8 @@ import { SCENARIOS } from '@rtt/demo/scenarios';
 import { chatAdvisor, processRecording } from '@rtt/pipeline';
 import { record, run, withoutBug } from './record.ts';
 
-// `RTT_BENCH=1` takes about a minute, `RTT_BENCH=full` also measures with a fixed version at hand.
+// Runs mostly wait for timeouts, so there is a worker per bug. `RTT_BENCH=full` also measures
+// with a fixed version at hand and takes several times longer.
 const { RTT_BENCH } = process.env;
 test.skip(!RTT_BENCH, 'Set RTT_BENCH to measure the whole pipeline');
 

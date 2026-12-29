@@ -1,56 +1,19 @@
-import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { expect } from '@playwright/test';
 import { DEMO, finish, pointAt, start, test } from './fixtures.ts';
+import { connect, startServer, type Server } from './server.ts';
 
 test.skip(!process.env.RTT_DOCKER, 'Set RTT_DOCKER=1 to run tests that need Docker');
 
-const PORT = 4390;
-const SERVER = fileURLToPath(new URL('../../server', import.meta.url));
-
-let data: string;
-let server: ChildProcess;
-let key = '';
-
+let server: Server;
 test.beforeAll(async () => {
-  data = await mkdtemp(join(tmpdir(), 'rtt-full-'));
-  server = spawn(process.execPath, ['--import', 'tsx', 'src/main.ts'], {
-    cwd: SERVER,
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: String(PORT), RTT_DATA: data },
-  });
-  let log = '';
-  await new Promise<void>((resolve, reject) => {
-    const read = (chunk: Buffer) => {
-      log += chunk.toString();
-      key = /extension: (\S+)/.exec(log)?.[1] ?? '';
-      if (key) resolve();
-    };
-    server.stdout!.on('data', read);
-    server.stderr!.on('data', read);
-    server.on('exit', () => reject(new Error(log)));
-  });
+  server = await startServer(4390);
 });
-
-test.afterAll(async () => {
-  const exited = new Promise((resolve) => server.once('exit', resolve));
-  server.kill('SIGTERM');
-  await exited;
-  await rm(data, { recursive: true });
-});
+test.afterAll(() => server.stop());
 
 test('from a bug on the page to a test that proves the fix', async ({ context, extensionId }) => {
   test.setTimeout(180_000);
-  const settings = await context.newPage();
-  await settings.goto(`chrome-extension://${extensionId}/popup.html`);
-  await settings.getByText('Server').click();
-  await settings.getByLabel('Address').fill(`http://localhost:${PORT}`);
-  await settings.getByLabel('Access key').fill(key);
-  await settings.getByRole('button', { name: 'Save' }).click();
-  await expect(settings.getByLabel('Access key')).toBeHidden();
-  await settings.goto(`http://localhost:${PORT}/login?key=${key}`);
+  const settings = await connect(context, extensionId, server);
   await expect(settings.getByText('No recordings yet')).toBeVisible();
 
   const page = await start(context, extensionId, '/?bugs=chip-stays', 'open');

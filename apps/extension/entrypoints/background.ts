@@ -96,14 +96,16 @@ async function fromPage(message: PageMessage, tabId: number | undefined) {
     case 'events':
       await store.addEvents(id, message.document, message.seq, message.events);
       return true;
-    case 'finish':
+    case 'finish': {
+      const { pickedAt, ...details } = message.finish;
       await store.update(id, (old) => ({
         ...old,
-        journal: finishSession(old.session, message.finish, now),
+        journal: finishSession(old.session, details, pickedAt),
       }));
       await stop();
       await chrome.tabs.create({ url: chrome.runtime.getURL(`/review.html?id=${id}`) });
       return true;
+    }
     case 'cancel':
       await stop();
       await store.delete(id);

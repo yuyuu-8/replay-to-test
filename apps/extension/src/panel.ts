@@ -149,6 +149,7 @@ export function mountPanel({ privacy, startedAt, onMark, onFinish, onCancel }: P
   }
 
   function showForm(element: Element, box: HTMLElement) {
+    const pickedAt = Date.now();
     const seen = observe(element, privacy);
     const choices = choicesFor(seen);
     const radios = choices.map((_, index) =>
@@ -206,6 +207,7 @@ export function mountPanel({ privacy, startedAt, onMark, onFinish, onCancel }: P
       void onFinish({
         title: title.value.trim() || 'Untitled bug',
         assertion,
+        pickedAt,
         viewport: { width: innerWidth, height: innerHeight },
       });
     });

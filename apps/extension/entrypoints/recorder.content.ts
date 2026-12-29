@@ -55,7 +55,11 @@ export default defineContentScript({
     const timer = setInterval(flush, FLUSH_EVERY);
     addEventListener('pagehide', flush);
 
+    // From here on the page shows our own form, which is no part of the bug.
+    let recording = true;
     const stop = () => {
+      if (!recording) return;
+      recording = false;
       stopJournal();
       stopReplay();
       clearInterval(timer);
@@ -65,7 +69,7 @@ export default defineContentScript({
     mountPanel({
       privacy,
       startedAt: hello.startedAt,
-      onMark: stopJournal,
+      onMark: stop,
       async onFinish(finish) {
         stop();
         await send({ type: 'finish', finish });

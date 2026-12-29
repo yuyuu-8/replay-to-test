@@ -11,6 +11,8 @@ export const test = base.extend<{ context: BrowserContext; extensionId: string }
   context: async ({}, use) => {
     const context = await chromium.launchPersistentContext('', {
       channel: 'chromium',
+      // For recordings that are meant to be watched.
+      ...(process.env.RTT_SLOW ? { slowMo: Number(process.env.RTT_SLOW) } : {}),
       args: [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
     });
     await use(context);
