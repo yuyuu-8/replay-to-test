@@ -27,6 +27,8 @@ export interface Minimized {
   plan: Plan;
   outcome: MinimizeOutcome;
   runs: number;
+  /** Steps that stayed because no run can tell whether they matter. */
+  untested: string[];
 }
 
 /**
@@ -61,6 +63,14 @@ export async function minimize(
   let runs = 0;
   let best = original;
 
+  let keep = new Set<string>();
+  const done = (outcome: MinimizeOutcome): Minimized => ({
+    plan: best,
+    outcome,
+    runs,
+    untested: removableSteps(best).filter((id) => keep.has(id)),
+  });
+
   const holds = async (plan: Plan): Promise<boolean> => {
     runs += 1;
     if ((await oracle.check(plan)).verdict !== 'reproduced') return false;
@@ -69,15 +79,14 @@ export async function minimize(
     return (await oracle.control(plan)).verdict === 'not-reproduced';
   };
 
-  if (removableSteps(best).length === 0) return { plan: best, outcome: 'already-minimal', runs };
+  if (removableSteps(best).length === 0) return done('already-minimal');
 
-  let keep = new Set<string>();
   if (!oracle.control) {
     runs += 1;
     keep = await untouchable(best, oracle.watch);
   }
   const removable = (plan: Plan) => removableSteps(plan).filter((id) => !keep.has(id));
-  if (removable(best).length === 0) return { plan: best, outcome: 'cannot-tell', runs };
+  if (removable(best).length === 0) return done('cannot-tell');
 
   const known = new Set(removable(best));
   const suggested = hints.filter((id) => known.has(id));
@@ -106,7 +115,7 @@ export async function minimize(
     size = Math.max(1, Math.floor(size / 2));
   }
 
-  if (best.steps.length < original.steps.length) return { plan: best, outcome: 'shortened', runs };
+  if (best.steps.length < original.steps.length) return done('shortened');
   // "Every step is needed" may be said only when every step was tried.
-  return { plan: best, outcome: keep.size > 0 ? 'cannot-tell' : 'already-minimal', runs };
+  return done(keep.size > 0 ? 'cannot-tell' : 'already-minimal');
 }

@@ -26,6 +26,7 @@ create table if not exists recordings (
   fixed_url text,
   created_at timestamptz not null default now()
 );
+alter table recordings add column if not exists doubted jsonb;
 -- Runs repeat every recorded action dozens of times, so each site needs a permission first.
 create table if not exists sites (
   origin text primary key,

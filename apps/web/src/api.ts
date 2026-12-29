@@ -40,6 +40,8 @@ export interface RecordingDetails extends RecordingItem {
   error: string | null;
   shortening: string | null;
   advisorError: string | null;
+  /** Absent in recordings made before this was kept. */
+  doubted?: string[] | null;
   fixedUrl: string | null;
   runs: Run[];
   comments: Comment[];

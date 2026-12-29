@@ -108,6 +108,8 @@ export function RecordingPage({ id }: { id: string }) {
                   <span className="muted">
                     {clock(mark.atMs)}
                     {mark.kind === 'extra' && ' · not needed for the bug'}
+                    {recording.doubted?.includes(mark.id) &&
+                      ' · probably not needed, says the language model (not proven)'}
                   </span>
                 </li>
               ))}

@@ -18,6 +18,8 @@ export interface Recording {
   confirmed: boolean;
   shortening: string | null;
   advisorError: string | null;
+  /** Steps the language model finds needless and runs cannot judge. */
+  doubted: string[] | null;
   fixedUrl: string | null;
   createdAt: string;
 }
@@ -110,7 +112,8 @@ export class Recordings {
   async saveResult(id: string, result: PipelineResult) {
     await this.db.query(
       `update recordings set status = 'done', stage = null, error = null, plan = $2,
-         judgement = $3, confirmed = $4, shortening = $5, advisor_error = $6 where id = $1`,
+         judgement = $3, confirmed = $4, shortening = $5, advisor_error = $6,
+         doubted = $7 where id = $1`,
       [
         id,
         JSON.stringify(result.plan),
@@ -118,6 +121,7 @@ export class Recordings {
         result.confirmed,
         result.shortening,
         result.advisorError ?? null,
+        JSON.stringify(result.doubted ?? []),
       ],
     );
   }

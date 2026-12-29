@@ -33,6 +33,8 @@ export interface PipelineResult {
   /** `confirmed`: red with the bug and green without it. */
   confirmed: boolean;
   shortening: MinimizeOutcome | 'skipped';
+  /** Steps the model finds needless while runs cannot tell. They stay, and a person decides. */
+  doubted?: string[];
   /** Why the language model was of no help, when it was asked. */
   advisorError?: string;
 }
@@ -151,5 +153,13 @@ export async function processRecording({
 
   // Names only: they cannot change what the test does.
   plan = applyEdit(plan, { ...NO_EDIT, titles: advice.titles });
-  return { plan, judgement, confirmed: fixedWorks, shortening, ...extra() };
+  const doubted = shorter.untested.filter((id) => advice.drop.includes(id));
+  return {
+    plan,
+    judgement,
+    confirmed: fixedWorks,
+    shortening,
+    ...(doubted.length > 0 ? { doubted } : {}),
+    ...extra(),
+  };
 }

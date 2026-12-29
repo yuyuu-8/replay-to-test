@@ -153,6 +153,19 @@ describe('advisor', () => {
     expect(ids(result.plan)).toEqual(['open', 'type-a', 'c', 'last']);
   });
 
+  it('is only quoted when runs cannot tell', async () => {
+    const drop = ['maybe', 'b', 'made-up'];
+    const result = await processRecording({
+      journal: journal('b', 'maybe', 'last'),
+      run: site((steps) => steps.includes('b')),
+      watch: appearsAfter('b'),
+      advisor: async () => ({ drop, titles: [], picks: [] }),
+    });
+    expect(ids(result.plan)).toEqual(['open', 'b', 'maybe', 'last']);
+    // Runs have proved that `b` is needed, so there is nothing to doubt.
+    expect(result.doubted).toEqual(['maybe']);
+  });
+
   it('renames steps', async () => {
     const advisor: Advisor = async () => ({
       drop: ['noise'],
