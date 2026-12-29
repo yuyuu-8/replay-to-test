@@ -112,6 +112,16 @@ describe('recovery', () => {
     expect(result.plan.assertionPause).toBeGreaterThan(0);
   });
 
+  it('adds a single pause when that is enough, and all of them when it is not', async () => {
+    const pauses = (plan: Plan) => plan.steps.filter((step) => step.pause).length;
+    const late = vi.fn(async (plan: Plan) => (plan.assertionPause ? red : green));
+    const first = await processRecording({ journal: journal('a', 'b'), run: late });
+    expect(pauses(first.plan)).toBe(0);
+    const race = vi.fn(async (plan: Plan) => (pauses(plan) > 0 ? red : green));
+    const second = await processRecording({ journal: journal('a', 'b'), run: race });
+    expect(second.judgement.verdict).toBe('reproduced');
+  });
+
   it('tries another locator when a step fails', async () => {
     const recorded = journal('a', 'b');
     const css: Candidate = { by: 'css', value: '#b', matches: 1, index: 0 };

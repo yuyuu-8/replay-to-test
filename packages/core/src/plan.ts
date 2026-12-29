@@ -154,6 +154,11 @@ export function withRecordedTiming(plan: Plan, journal: Journal): Plan {
   return { ...plan, steps, assertionPause: Math.max(0, wait) };
 }
 
+/** Only looks at the result as late as the tester did: enough when a wrong value shows up late. */
+export function withLateCheck(plan: Plan, journal: Journal): Plan {
+  return { ...plan, assertionPause: withRecordedTiming(plan, journal).assertionPause };
+}
+
 /** Everything an LLM is allowed to change. It never touches the check itself. */
 export const planEditSchema = z.object({
   title: z.string().min(1).max(300).optional(),

@@ -2,6 +2,7 @@ import {
   applyEdit,
   buildPlan,
   combine,
+  withLateCheck,
   withRecordedTiming,
   type Journal,
   type Judgement,
@@ -98,11 +99,14 @@ export async function processRecording({
 
   if (judgement.verdict === 'not-reproduced') {
     onStage?.('timing');
-    const timed = withRecordedTiming(plan, journal);
-    const again = await run(timed, 'timing');
-    if (again.verdict === 'reproduced') {
+    // One pause before the check first: a pause at every step makes a slow and noisy test.
+    for (const slow of [withLateCheck, withRecordedTiming]) {
+      const timed = slow(plan, journal);
+      const again = await run(timed, 'timing');
+      if (again.verdict !== 'reproduced') continue;
       plan = timed;
       judgement = again;
+      break;
     }
   }
 
