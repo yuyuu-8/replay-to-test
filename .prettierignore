@@ -1,7 +1,9 @@
 pnpm-lock.yaml
 dist
+dist-demo
 .output
 .wxt
 .data
 test-results
 playwright-report
+apps/web/public-demo/demo
