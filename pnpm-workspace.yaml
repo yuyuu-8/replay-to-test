@@ -5,3 +5,6 @@ packages:
 # pnpm blocks dependency install scripts unless listed here; CI fails on any it had to skip.
 allowBuilds:
   esbuild: true
+  '@parcel/watcher': false
+  lmdb: false
+  msgpackr-extract: false

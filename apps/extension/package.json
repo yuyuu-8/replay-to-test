@@ -19,6 +19,7 @@
   "devDependencies": {
     "@playwright/test": "1.66.1",
     "@rtt/demo": "workspace:*",
+    "@rtt/demo-angular": "workspace:*",
     "@rtt/runner": "workspace:*",
     "@types/chrome": "^0.1.0",
     "@types/node": "^26.6.12",
