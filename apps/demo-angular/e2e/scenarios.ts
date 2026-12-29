@@ -27,7 +27,8 @@ async function settled(page: Page) {
 
 async function edit(page: Page, name: string) {
   await row(page, name).getByText('Edit').click();
-  await expect(page.locator('.ant-modal-title')).toBeVisible();
+  // The window takes the focus when it has opened, which closes a calendar opened too early.
+  await expect(page.locator('nz-modal-container:focus-within')).toBeVisible();
 }
 
 const field = (page: Page, caption: string) =>
